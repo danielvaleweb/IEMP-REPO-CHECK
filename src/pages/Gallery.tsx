@@ -17,7 +17,6 @@ import {
   ChevronRight,
   ShieldCheck,
   AlertCircle,
-  Clock,
   Trash2,
   Check,
   Slash,
@@ -86,29 +85,6 @@ interface RemovalRequest {
   requestedBy: string;
   status: 'pending' | 'removed' | 'kept';
 }
-
-const getCultoDaysLeft = (dateStr: string) => {
-  if (!dateStr) return -1;
-  const eventDateStr = dateStr.includes(' - ') ? dateStr.split(' - ')[0] : dateStr;
-  let eventDate = new Date(eventDateStr);
-  if (isNaN(eventDate.getTime())) {
-    const parts = eventDateStr.replace(/T.*$/, '').split(/[-/]/);
-    if (parts.length >= 3) {
-      if (parts[0].length === 4) {
-        eventDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-      } else if (parts[2].length === 4) {
-        eventDate = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
-      }
-    }
-  }
-  if (isNaN(eventDate.getTime())) return -1;
-  
-  const now = new Date();
-  const expiryDate = new Date(eventDate.getTime() + 7 * 24 * 60 * 60 * 1000);
-  const timeLeftMs = expiryDate.getTime() - now.getTime();
-  if (timeLeftMs <= 0) return 0;
-  return Math.ceil(timeLeftMs / (1000 * 60 * 60 * 24));
-};
 
 // Custom hook for responsive detection
 const useMediaQuery = (query: string) => {
@@ -512,10 +488,6 @@ export default function Gallery() {
 
   const filteredAlbums = useMemo(() => {
     return albums.filter(album => {
-      if (album.typeEvent === 'culto') {
-        const daysLeft = getCultoDaysLeft(album.date);
-        if (daysLeft === 0) return false;
-      }
       return album.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
              album.date.toLowerCase().includes(searchTerm.toLowerCase());
     });
@@ -771,14 +743,6 @@ export default function Gallery() {
                               <Calendar className="w-3.5 h-3.5" />
                               <span className="text-[10px] font-black uppercase tracking-widest">{album.date}</span>
                             </div>
-                            {album.typeEvent === 'culto' && (
-                              <div className="flex items-center gap-1.5 bg-red-500/20 px-2 py-0.5 rounded-full border border-red-500/30">
-                                <Clock className="w-3 h-3 text-red-500" />
-                                <span className="text-[9px] font-black uppercase tracking-widest text-red-500">
-                                  {getCultoDaysLeft(album.date)} dias restantes
-                               </span>
-                              </div>
-                            )}
                           </div>
                           <h3 className="text-2xl font-black text-white group-hover:text-primary transition-colors leading-tight uppercase tracking-tighter">
                             {album.title}
@@ -843,29 +807,17 @@ export default function Gallery() {
                   <span className="w-8 h-[1px] bg-primary" />
                   <p className="text-primary font-black uppercase tracking-[0.3em] text-[10px]">{selectedAlbum.date}</p>
                 </div>
-                {selectedAlbum.typeEvent === 'culto' && (() => {
-                  const daysLeft = getCultoDaysLeft(selectedAlbum.date);
-                  return (
-                    <div className="flex items-center justify-end gap-3 mt-4">
-                      <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 px-4 py-2 rounded-xl">
-                        <Clock className="w-4 h-4 text-red-400 shrink-0" />
-                        <p className="text-left text-[11px] font-bold text-red-500">
-                          Esta biblioteca será removida em <span className="font-black text-red-400">{daysLeft} dias</span>
-                        </p>
-                      </div>
-                      
-                      {visiblePhotos.length > 0 && (
-                        <Button 
-                          onClick={() => setIsSlideshowOpen(true)}
-                          className="flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border-0 rounded-xl px-4 py-2 h-auto"
-                        >
-                          <PlaySquare className="w-4 h-4" />
-                          <span className="text-[11px] font-bold uppercase tracking-wider">Slideshow</span>
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })()}
+                {visiblePhotos.length > 0 && (
+                  <div className="flex items-center justify-end gap-3 mt-4">
+                    <Button 
+                      onClick={() => setIsSlideshowOpen(true)}
+                      className="flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border-0 rounded-xl px-4 py-2 h-auto"
+                    >
+                      <PlaySquare className="w-4 h-4" />
+                      <span className="text-[11px] font-bold uppercase tracking-wider">Slideshow</span>
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
 
