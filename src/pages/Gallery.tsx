@@ -73,10 +73,138 @@ interface Album {
   id: string;
   title: string;
   date: string;
+  rawDate?: string;
+  timestamp: number;
   cover: string;
   photos: string[];
   typeEvent?: string;
 }
+
+const MONTH_NAMES: { [key: string]: number } = {
+  janeiro: 0, jan: 0,
+  fevereiro: 1, fev: 1,
+  março: 2, marco: 2, mar: 2,
+  abril: 3, abr: 3,
+  maio: 4, mai: 4,
+  junho: 5, jun: 5,
+  julho: 6, jul: 6,
+  agosto: 7, ago: 7,
+  setembro: 8, set: 8,
+  outubro: 9, out: 9,
+  novembro: 10, nov: 10,
+  dezembro: 11, dez: 11,
+};
+
+const parseAlbumDate = (dateVal: any, createdAtVal?: any): { timestamp: number; formattedDate: string } => {
+  let year: number | null = null;
+  let month: number | null = null; // 0-indexed
+  let day: number | null = null;
+  let hours = 0;
+  let minutes = 0;
+
+  if (dateVal && typeof dateVal.toDate === 'function') {
+    const d = dateVal.toDate();
+    year = d.getFullYear();
+    month = d.getMonth();
+    day = d.getDate();
+    hours = d.getHours();
+    minutes = d.getMinutes();
+  } else if (dateVal && typeof dateVal === 'object' && 'seconds' in dateVal) {
+    const d = new Date(dateVal.seconds * 1000);
+    year = d.getFullYear();
+    month = d.getMonth();
+    day = d.getDate();
+    hours = d.getHours();
+    minutes = d.getMinutes();
+  } else if (typeof dateVal === 'string' && dateVal.trim()) {
+    let str = dateVal.trim();
+    if (str.includes(' - ')) {
+      str = str.split(' - ')[0].trim();
+    }
+    // Extract time if present (e.g. 2026-06-16T19:30 or 2026-06-16 19:30)
+    if (str.includes('T')) {
+      const parts = str.split('T');
+      str = parts[0];
+      const timeMatch = parts[1]?.match(/^(\d{1,2}):(\d{1,2})/);
+      if (timeMatch) {
+        hours = parseInt(timeMatch[1], 10);
+        minutes = parseInt(timeMatch[2], 10);
+      }
+    } else if (str.includes(' ')) {
+      const parts = str.split(/\s+/);
+      str = parts[0];
+      const timeMatch = parts[1]?.match(/^(\d{1,2}):(\d{1,2})/);
+      if (timeMatch) {
+        hours = parseInt(timeMatch[1], 10);
+        minutes = parseInt(timeMatch[2], 10);
+      }
+    }
+
+    // Match YYYY-MM-DD
+    const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+      year = parseInt(isoMatch[1], 10);
+      month = parseInt(isoMatch[2], 10) - 1;
+      day = parseInt(isoMatch[3], 10);
+    } else {
+      // Match DD/MM/YYYY
+      const brMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (brMatch) {
+        day = parseInt(brMatch[1], 10);
+        month = parseInt(brMatch[2], 10) - 1;
+        year = parseInt(brMatch[3], 10);
+      } else {
+        // Match DD/MM
+        const shortMatch = str.match(/^(\d{1,2})[-/](\d{1,2})$/);
+        if (shortMatch) {
+          day = parseInt(shortMatch[1], 10);
+          month = parseInt(shortMatch[2], 10) - 1;
+          year = new Date().getFullYear();
+        } else {
+          // Check textual month e.g. "16 de junho de 2026"
+          const textMatch = str.toLowerCase().match(/^(\d{1,2})\s*(?:de\s+)?([a-zçãé]+)(?:\s+de\s+(\d{4}))?/i);
+          if (textMatch && MONTH_NAMES[textMatch[2]] !== undefined) {
+            day = parseInt(textMatch[1], 10);
+            month = MONTH_NAMES[textMatch[2]];
+            year = textMatch[3] ? parseInt(textMatch[3], 10) : new Date().getFullYear();
+          }
+        }
+      }
+    }
+  }
+
+  // Fallback to createdAt if dateVal could not be parsed
+  if (year === null || month === null || day === null) {
+    let fallbackDate: Date | null = null;
+    if (createdAtVal) {
+      if (typeof createdAtVal.toDate === 'function') fallbackDate = createdAtVal.toDate();
+      else if (typeof createdAtVal === 'object' && 'seconds' in createdAtVal) fallbackDate = new Date(createdAtVal.seconds * 1000);
+      else fallbackDate = new Date(createdAtVal);
+    }
+    if (fallbackDate && !isNaN(fallbackDate.getTime())) {
+      year = fallbackDate.getFullYear();
+      month = fallbackDate.getMonth();
+      day = fallbackDate.getDate();
+      hours = fallbackDate.getHours();
+      minutes = fallbackDate.getMinutes();
+    } else {
+      return {
+        timestamp: 0,
+        formattedDate: typeof dateVal === 'string' ? dateVal : ""
+      };
+    }
+  }
+
+  const d = new Date(year, month, day, hours, minutes);
+  const formattedDay = String(day).padStart(2, '0');
+  const formattedMonth = String(month + 1).padStart(2, '0');
+  const formattedYear = String(year);
+
+  return {
+    timestamp: isNaN(d.getTime()) ? 0 : d.getTime(),
+    formattedDate: `${formattedDay}/${formattedMonth}/${formattedYear}`
+  };
+};
 
 interface RemovalRequest {
   id: string;
@@ -176,16 +304,21 @@ export default function Gallery() {
             });
           }
 
+          const { timestamp, formattedDate } = parseAlbumDate(data.date, data.createdAt);
+
           return {
             id: data.id,
             title: data.title || "",
-            date: data.date || "",
+            date: formattedDate,
+            rawDate: data.date || "",
+            timestamp,
             cover: data.image || "",
             photos: [...galleryPhotos, ...drivePhotos],
             typeEvent: data.typeEvent || ""
           };
         })
-        .filter((album: any) => album.photos.length > 0 || album.typeEvent === 'culto');
+        .filter((album: any) => album.photos.length > 0 || album.typeEvent === 'culto')
+        .sort((a, b) => b.timestamp - a.timestamp);
       
       setAlbums(fetchedAlbums);
       setLoading(false);
@@ -487,10 +620,13 @@ export default function Gallery() {
   };
 
   const filteredAlbums = useMemo(() => {
-    return albums.filter(album => {
-      return album.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-             album.date.toLowerCase().includes(searchTerm.toLowerCase());
-    });
+    return albums
+      .filter(album => {
+        return album.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+               album.date.toLowerCase().includes(searchTerm.toLowerCase()) ||
+               (album.rawDate && album.rawDate.toLowerCase().includes(searchTerm.toLowerCase()));
+      })
+      .sort((a, b) => b.timestamp - a.timestamp);
   }, [albums, searchTerm]);
 
   const favoritePhotos = useMemo(() => {
