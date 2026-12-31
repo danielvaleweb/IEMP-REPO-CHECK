@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Campanha, MembroOrganizador, CardMembro, SaidaDespesa } from "@/types/GestaoTypes";
 import { gestaoService } from "@/services/gestaoService";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, isMasterAdminEmail } from "@/contexts/AuthContext";
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { NovaCampanhaTab } from "@/components/gestao/NovaCampanhaTab";
@@ -131,13 +131,13 @@ export default function Gestao() {
   }, [user?.uid]);
 
   const usuarioId = profile?.id || user?.uid || "";
-  const isDeveloper = profile?.role?.toLowerCase() === "desenvolvedor" || user?.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com";
+  const isDeveloper = profile?.role?.toLowerCase() === "desenvolvedor" || isMasterAdminEmail(user?.email);
 
   const isAdmin = isDeveloper || 
     profile?.role?.toLowerCase() === "admin" || 
     profile?.role?.toLowerCase() === "administradores" || 
     profile?.role?.toLowerCase() === "direção" || 
-    user?.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com";
+    isMasterAdminEmail(user?.email);
 
   const temAcessoCampanhaAberta = (c: Campanha) => {
     if (isAdmin) {

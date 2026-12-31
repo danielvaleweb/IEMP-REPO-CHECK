@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, isMasterAdminEmail } from "@/contexts/AuthContext";
 import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ export default function Google() {
       if (!currentUser) throw new Error("Falha ao obter usuário após login.");
 
       // Check if it's the master admin email
-      const isMasterEmail = currentUser.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com";
+      const isMasterEmail = isMasterAdminEmail(currentUser.email);
       
       // If it's not the master email, we should wait or check if they have an admin profile
       // For now, let's just let it navigate to /admin which already has its own protection

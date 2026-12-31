@@ -34,6 +34,16 @@ interface AuthContextType {
   clearError: () => void;
 }
 
+export const MASTER_ADMIN_EMAILS = [
+  "iempministerioprofecia@gmail.com",
+  "danielvaleweb@gmail.com"
+];
+
+export function isMasterAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return MASTER_ADMIN_EMAILS.includes(email.toLowerCase().trim());
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -156,10 +166,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
 
             if (profileData) {
+              if (isMasterAdminEmail(user.email)) {
+                const needsPromotion =
+                  profileData.role !== "Administradores" ||
+                  (profileData.status !== "active" && profileData.status !== "approved");
+                if (needsPromotion) {
+                  profileData = {
+                    ...profileData,
+                    role: "Administradores",
+                    status: "active",
+                  };
+                  try {
+                    await setDoc(userRef, {
+                      email: user.email,
+                      name: profileData.name || user.displayName || "Admin",
+                      role: "Administradores",
+                      status: "active",
+                      updatedAt: new Date().toISOString()
+                    }, { merge: true });
+                  } catch (e) {
+                    console.warn("DEBUG: Erro ao promover admin master no Firestore:", e);
+                  }
+                }
+              }
               console.log("DEBUG: Perfil ativo final:", profileData.name, profileData.role);
               setProfile(profileData);
               firestoreService.clearCache("members");
-            } else if (user.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com") {
+            } else if (isMasterAdminEmail(user.email)) {
               console.log("DEBUG: Perfil não encontrado, criando admin.");
               const newProfile = {
                 name: user.displayName || "Admin",
@@ -446,8 +479,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const isAdmin = (firebaseUser?.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com") ||
-    (auth.currentUser?.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com") ||
+  const isAdmin = isMasterAdminEmail(firebaseUser?.email) ||
+    isMasterAdminEmail(auth.currentUser?.email) ||
     profile?.role === "Administradores" ||
     profile?.role === "admin" ||
     profile?.role === "Direção" ||
@@ -465,7 +498,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       authCurrentUserEmail: auth.currentUser?.email,
       profileRole: profile?.role,
       isAdmin,
-      isEmailMatch: firebaseUser?.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com"
+      isEmailMatch: isMasterAdminEmail(firebaseUser?.email)
     });
   }, [firebaseUser, profile, isAdmin]);
 

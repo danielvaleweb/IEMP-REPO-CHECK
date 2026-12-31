@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth, isMasterAdminEmail } from '@/contexts/AuthContext';
 import { useRadio } from '@/contexts/RadioContext';
 import { collection, addDoc, serverTimestamp, doc, updateDoc, deleteDoc, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -72,7 +72,7 @@ export function TonsView({ isDark, members, canCreate, canEdit, canDelete }: {
     return Array.from(roles);
   }, [profile]);
 
-  const isMasterAdmin = profile?.email === "iempministerioprofecia@gmail.com" || user?.email === "iempministerioprofecia@gmail.com";
+  const isMasterAdmin = isMasterAdminEmail(profile?.email) || isMasterAdminEmail(user?.email);
   const hasGlobalTonsPermission = isMasterAdmin || 
                                   userRoles.includes("Administradores") || 
                                   userRoles.includes("Desenvolvedor") ||

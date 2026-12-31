@@ -103,7 +103,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, isMasterAdminEmail as checkMasterAdminEmail } from "@/contexts/AuthContext";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { appAlert, appConfirm } from "@/lib/modalHelpers";
@@ -1747,7 +1747,7 @@ const Admin = () => {
   const [hoveredPointIdx, setHoveredPointIdx] = useState<number | null>(null);
   const [radioSubTab, setRadioSubTab] = useState<"vignettes" | "tracks" | "artists">("tracks");
 
-  const isMasterAdmin = user?.email?.toLowerCase().trim() === "iempministerioprofecia@gmail.com";
+  const isMasterAdmin = checkMasterAdminEmail(user?.email);
   const isAdminOrDev = profile?.role === "Administradores" || profile?.role === "Desenvolvedor" || isMasterAdmin;
 
   const [activeViewRole, setActiveViewRole] = useState<string | null>(null);
@@ -2669,7 +2669,7 @@ const Admin = () => {
   };
 
   useEffect(() => {
-    if (user && profile?.status === "pending") {
+    if (user && profile?.status === "pending" && !isMasterAdmin) {
       setAuthError("Seu cadastro ainda está em análise. Aguarde a aprovação do administrador.");
     } else if (user && profile?.status === "rejected") {
       setAuthError("Seu cadastro foi reprovado.");
@@ -4303,8 +4303,8 @@ const Admin = () => {
 
   // Dashboard access logic: must have user, approved profile and some dashboard permissions
   const hasDashboardAccess = user &&
-    profile &&
-    (profile.status === "approved" || profile.status === "active" || user.email === "iempministerioprofecia@gmail.com") &&
+    (profile || isMasterAdmin) &&
+    (profile?.status === "approved" || profile?.status === "active" || isMasterAdmin) &&
     (isMasterAdmin || canViewTab("visao-geral") || canViewTab("eventos") || canViewTab("membros") || canViewTab("agenda") || canViewTab("agenda-direcao"));
 
   if (!hasDashboardAccess) {
@@ -4455,7 +4455,7 @@ const Admin = () => {
                   setIsSubmitting(true);
 
                   const normalizedEmail = email.toLowerCase().trim();
-                  const isMasterAdminEmail = normalizedEmail === "iempministerioprofecia@gmail.com";
+                  const isMasterAdminEmail = checkMasterAdminEmail(normalizedEmail);
 
                   try {
                     if (!isMasterAdminEmail) {
@@ -10056,7 +10056,7 @@ const Admin = () => {
                   {(() => {
                     if (!profile) return null;
 
-                    const isApproved = profile.status === "approved" || profile.status === "active" || user?.email === "iempministerioprofecia@gmail.com";
+                    const isApproved = profile.status === "approved" || profile.status === "active" || isMasterAdmin;
                     if (!isApproved) return null;
 
                     const steps = [
