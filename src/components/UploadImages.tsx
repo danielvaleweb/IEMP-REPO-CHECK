@@ -48,7 +48,7 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
   value
 }) => {
   const [uploading, setUploading] = useState(false);
-  const [previews, setPreviews] = useState<{ file?: File; url: string; progress: number; status: 'idle' | 'compressing' | 'uploading' | 'done' | 'error' | 'existing' }[]>([]);
+  const [previews, setPreviews] = useState<{ file?: File; compressedSize?: number; url: string; progress: number; status: 'idle' | 'compressing' | 'uploading' | 'done' | 'error' | 'existing' }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showOptions, setShowOptions] = useState<number | null>(null);
@@ -68,20 +68,26 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
     }
   }, [value]);
 
-  const compressImage = async (file: File) => {
+  const compressImage = async (file: File): Promise<File> => {
     if (file.type === 'image/gif') return file; // Pula a compressão para manter a animação do GIF
     const options = {
-      maxSizeMB: 1,
-      maxWidthOrHeight: 1920,
+      maxSizeMB: 0.4,
+      maxWidthOrHeight: 1600,
       useWebWorker: true,
-      initialQuality: 0.8,
-      fileType: file.type === 'image/png' && file.size > 2 * 1024 * 1024 ? 'image/jpeg' : file.type
+      initialQuality: 0.78,
+      fileType: 'image/webp' as const
     };
 
     try {
-      return await imageCompression(file, options);
+      const compressedBlob = await imageCompression(file, options);
+      const baseName = file.name.replace(/\.[^/.]+$/, '');
+      const webpName = `${baseName}.webp`;
+      return new File([compressedBlob], webpName, {
+        type: 'image/webp',
+        lastModified: Date.now()
+      });
     } catch (error) {
-      console.error('Erro na compressão:', error);
+      console.error('Erro na compressão para WebP:', error);
       return file;
     }
   };
@@ -105,10 +111,11 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
       xhr.onload = () => {
         if (xhr.status === 200) {
           const response = JSON.parse(xhr.responseText);
-          // ✨ Inject Cloudinary optimizations (WebP + auto quality) into the stored URL
+          // ✨ Ensure Cloudinary delivers lightweight WebP
           const rawUrl: string = response.secure_url;
-          const optimizedUrl = rawUrl.includes('/upload/') && !rawUrl.includes('q_auto')
-            ? rawUrl.replace('/upload/', '/upload/q_auto/f_auto/')
+          const isGif = file.type === 'image/gif';
+          const optimizedUrl = !isGif && rawUrl.includes('/upload/') && !rawUrl.includes('q_auto') && !rawUrl.includes('f_webp')
+            ? rawUrl.replace('/upload/', '/upload/f_webp,q_auto:good/')
             : rawUrl;
           resolve({
             secure_url: optimizedUrl,
@@ -129,15 +136,16 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
   const handleFiles = useCallback(async (files: FileList | File[]) => {
     const fileList = Array.from(files);
     
-    // Validations
+    // Validations — aceita imagens grandes (até 25MB) e compacta para WebP antes do envio
+    const maxInputSize = 25 * 1024 * 1024; // 25MB
     const validFiles = fileList.filter(file => {
       const isValidType = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type);
-      const isValidSize = file.size <= 3 * 1024 * 1024; // 3MB
+      const isValidSize = file.size <= maxInputSize;
       return isValidType && isValidSize;
     });
 
     if (validFiles.length !== fileList.length) {
-      setError('Alguns arquivos foram ignorados (apenas JPG, PNG, WEBP, GIF até 3MB)');
+      setError('Alguns arquivos foram ignorados (apenas JPG, PNG, WEBP, GIF até 25MB)');
     } else {
       setError(null);
     }
@@ -163,14 +171,14 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
         setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'compressing' } : p));
         const compressedFile = await compressImage(item.file!);
         
-        setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'uploading' } : p));
+        setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'uploading', compressedSize: compressedFile.size } : p));
         
-        const result = await uploadToCloudinary(compressedFile as File, (progress) => {
+        const result = await uploadToCloudinary(compressedFile, (progress) => {
           setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, progress } : p));
         });
 
         results.push(result);
-        setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'done', progress: 100 } : p));
+        setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'done', progress: 100, url: result.secure_url, compressedSize: compressedFile.size } : p));
       } catch (err) {
         console.error(err);
         setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'error' } : p));
@@ -212,7 +220,8 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
-      link.download = `imagem-${Date.now()}.jpg`;
+      const isWebp = url.includes('.webp') || url.includes('f_webp');
+      link.download = `imagem-${Date.now()}.${isWebp ? 'webp' : 'jpg'}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -257,12 +266,12 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
           {uploading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin text-[#BF76FF]" />
-              <span>Enviando Imagem...</span>
+              <span>Compactando e Enviando...</span>
             </>
           ) : (
             <>
               <Upload className="w-4 h-4 text-[#BF76FF]" />
-              <span>Enviar Imagem (3MB Máx)</span>
+              <span>Enviar Imagem (até 25MB • WebP)</span>
             </>
           )}
         </button>
@@ -304,7 +313,11 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
                     {item.file ? item.file.name : "Imagem Configurada"}
                   </p>
                   <p className="text-[9px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">
-                    {item.file ? `${(item.file.size / 1024 / 1024).toFixed(2)} MB` : "Link Externo"}
+                    {item.file
+                      ? item.compressedSize
+                        ? `${(item.file.size / 1024 / 1024).toFixed(2)} MB → ${item.compressedSize < 1024 * 1024 ? `${Math.round(item.compressedSize / 1024)} KB` : `${(item.compressedSize / 1024 / 1024).toFixed(2)} MB`} (WebP)`
+                        : `${(item.file.size / 1024 / 1024).toFixed(2)} MB`
+                      : "Link Externo"}
                   </p>
                   
                   <div className="flex items-center gap-2 pt-1">
