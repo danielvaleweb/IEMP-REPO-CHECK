@@ -592,28 +592,28 @@ export default function Gallery() {
           ctx.globalAlpha = 1;
 
           // Leve degradê escuro na base para leitura em fundos claros e escuros
-          const vignetteTop = canvas.height * 0.72;
+          const vignetteTop = canvas.height * 0.80;
           const vignette = ctx.createLinearGradient(0, vignetteTop, 0, canvas.height);
           vignette.addColorStop(0, "rgba(0,0,0,0)");
-          vignette.addColorStop(1, "rgba(0,0,0,0.48)");
+          vignette.addColorStop(1, "rgba(0,0,0,0.42)");
           ctx.fillStyle = vignette;
           ctx.fillRect(0, vignetteTop, canvas.width, canvas.height - vignetteTop);
 
           const mainText = "Cristo, meu 2027 é seu!";
           const subText = "Igreja Ministério Profecia • Culto da Virada";
 
-          let mainFontSize = Math.max(Math.round(canvas.width * 0.068), 44);
+          let mainFontSize = Math.max(Math.round(canvas.width * 0.038), 28);
           ctx.font = `400 ${mainFontSize}px "Great Vibes", cursive`;
-          const maxMainWidth = canvas.width * 0.88;
+          const maxMainWidth = canvas.width * 0.72;
           const measuredMain = ctx.measureText(mainText).width;
           if (measuredMain > maxMainWidth) {
             mainFontSize = Math.floor(mainFontSize * (maxMainWidth / measuredMain));
           }
 
-          const subFontSize = Math.max(Math.round(mainFontSize * 0.25), 14);
+          const subFontSize = Math.max(Math.round(mainFontSize * 0.27), 11);
           const x = canvas.width / 2;
-          const subY = canvas.height - Math.max(Math.round(canvas.height * 0.036), 24);
-          const mainY = subY - Math.round(subFontSize * 1.55);
+          const subY = canvas.height - Math.max(Math.round(canvas.height * 0.028), 18);
+          const mainY = subY - Math.round(subFontSize * 1.45);
 
           // Frase principal — efeito dourado espelhado
           ctx.font = `400 ${mainFontSize}px "Great Vibes", cursive`;
@@ -762,18 +762,18 @@ export default function Gallery() {
         <div
           className={cn(
             "absolute pointer-events-none select-none z-10 inset-x-0 bottom-0 flex flex-col items-center justify-end text-center px-3",
-            size === "large" ? "pb-14 md:pb-20 pt-20" : "pb-3 md:pb-5 pt-10"
+            size === "large" ? "pb-10 md:pb-14 pt-14" : "pb-2 md:pb-3 pt-7"
           )}
           style={{
-            background: "linear-gradient(to top, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0) 100%)",
+            background: "linear-gradient(to top, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0) 100%)",
           }}
         >
           <p
             className={cn(
               "leading-[1.08] whitespace-nowrap",
               size === "large"
-                ? "text-4xl sm:text-6xl md:text-7xl lg:text-8xl mb-1"
-                : "text-[18px] sm:text-[22px] md:text-[26px] mb-0.5"
+                ? "text-2xl sm:text-3xl md:text-4xl lg:text-5xl mb-0.5"
+                : "text-[13px] sm:text-[15px] md:text-[17px] mb-0.5"
             )}
             style={{
               fontFamily: '"Great Vibes", cursive',
@@ -794,8 +794,8 @@ export default function Gallery() {
             className={cn(
               "tracking-[0.06em] whitespace-nowrap",
               size === "large"
-                ? "text-xs sm:text-base md:text-xl"
-                : "text-[7px] sm:text-[8px] md:text-[10px]"
+                ? "text-[9px] sm:text-[11px] md:text-xs"
+                : "text-[6px] sm:text-[7px] md:text-[8px]"
             )}
             style={{
               fontFamily: '"Poppins", sans-serif',
