@@ -524,15 +524,40 @@ export default function Gallery() {
     }
   };
 
+  const isCultoDaVirada = (title?: string) => {
+    if (!title) return false;
+    const normalized = title
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    return normalized.includes("virada");
+  };
+
   const downloadWithWatermark = async (photoUrl: string, albumTitle: string) => {
     setDownloadingUrl(photoUrl);
     try {
       const realUrl = getImageUrl(photoUrl);
-      const proxyUrl = `https://wsrv.nl/?url=${encodeURIComponent(realUrl)}&output=jpeg&cors=1`;
-      
-      const response = await fetch(proxyUrl);
-      if (!response.ok) throw new Error("Proxy failed");
-      const imageBlob = await response.blob();
+      const driveMatch = realUrl.match(/[?&]id=([^&]+)/) || realUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
+
+      let imageBlob: Blob | null = null;
+      const proxyCandidates = [
+        `https://wsrv.nl/?url=${encodeURIComponent(realUrl)}&output=jpeg&cors=1`,
+        ...(driveMatch && driveMatch[1] ? [`/api/drive-image?id=${driveMatch[1]}`] : []),
+      ];
+
+      for (const candidate of proxyCandidates) {
+        try {
+          const response = await fetch(candidate);
+          if (response.ok) {
+            imageBlob = await response.blob();
+            break;
+          }
+        } catch (proxyErr) {
+          console.warn("Proxy falhou, tentando próximo:", candidate, proxyErr);
+        }
+      }
+
+      if (!imageBlob) throw new Error("Proxy failed");
       const localUrl = URL.createObjectURL(imageBlob);
 
       const img = new Image();
@@ -554,28 +579,116 @@ export default function Gallery() {
       ctx.drawImage(img, 0, 0);
 
       if (watermarkConfig.type !== "disabled") {
-        const fontSize = Math.max(img.width * 0.04, 60);
-        ctx.globalAlpha = watermarkConfig.opacity;
-        ctx.fillStyle = "white";
-        ctx.font = `black ${fontSize}px "Inter", sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "bottom";
+        if (isCultoDaVirada(albumTitle)) {
+          // Garante o carregamento das fontes antes de desenhar no canvas
+          if (typeof document !== "undefined" && document.fonts) {
+            await Promise.allSettled([
+              document.fonts.load('400 120px "Great Vibes"'),
+              document.fonts.load('400 36px "Poppins"'),
+            ]);
+          }
 
-        const margin = fontSize * 1.5;
-        const text = albumTitle.toUpperCase();
-        const x = canvas.width / 2;
-        const y = canvas.height - margin;
-        
-        // Draw Shadow for readability
-        ctx.shadowColor = "rgba(0,0,0,0.5)";
-        ctx.shadowBlur = 10;
-        
-        // Draw Text
-        ctx.fillText(text, x, y);
-        
-        // Small Subtitle
-        ctx.font = `300 ${fontSize * 0.4}px "Inter", sans-serif`;
-        ctx.fillText("MINISTÉRIO PROFECIA", x, y + (fontSize * 0.5));
+          ctx.save();
+          ctx.globalAlpha = 1;
+
+          // Leve degradê escuro na base para leitura em fundos claros e escuros
+          const vignetteTop = canvas.height * 0.72;
+          const vignette = ctx.createLinearGradient(0, vignetteTop, 0, canvas.height);
+          vignette.addColorStop(0, "rgba(0,0,0,0)");
+          vignette.addColorStop(1, "rgba(0,0,0,0.48)");
+          ctx.fillStyle = vignette;
+          ctx.fillRect(0, vignetteTop, canvas.width, canvas.height - vignetteTop);
+
+          const mainText = "Cristo, meu 2027 é seu!";
+          const subText = "Igreja Ministério Profecia • Culto da Virada";
+
+          let mainFontSize = Math.max(Math.round(canvas.width * 0.068), 44);
+          ctx.font = `400 ${mainFontSize}px "Great Vibes", cursive`;
+          const maxMainWidth = canvas.width * 0.88;
+          const measuredMain = ctx.measureText(mainText).width;
+          if (measuredMain > maxMainWidth) {
+            mainFontSize = Math.floor(mainFontSize * (maxMainWidth / measuredMain));
+          }
+
+          const subFontSize = Math.max(Math.round(mainFontSize * 0.25), 14);
+          const x = canvas.width / 2;
+          const subY = canvas.height - Math.max(Math.round(canvas.height * 0.036), 24);
+          const mainY = subY - Math.round(subFontSize * 1.55);
+
+          // Frase principal — efeito dourado espelhado
+          ctx.font = `400 ${mainFontSize}px "Great Vibes", cursive`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+
+          // Sombra escura suave para profundidade
+          ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+          ctx.shadowBlur = Math.max(Math.round(mainFontSize * 0.22), 10);
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = Math.max(Math.round(mainFontSize * 0.04), 2);
+
+          // Contorno metálico escuro sutil (efeito espelho/relevo)
+          ctx.lineWidth = Math.max(Math.round(mainFontSize * 0.035), 1.5);
+          ctx.strokeStyle = "rgba(74, 48, 8, 0.65)";
+          ctx.strokeText(mainText, x, mainY);
+
+          // Gradiente dourado espelhado multi-parada
+          const goldGrad = ctx.createLinearGradient(
+            x,
+            mainY - mainFontSize * 0.95,
+            x,
+            mainY + mainFontSize * 0.12
+          );
+          goldGrad.addColorStop(0.0, "#7a5310");
+          goldGrad.addColorStop(0.2, "#f8e290");
+          goldGrad.addColorStop(0.4, "#fff9dc");
+          goldGrad.addColorStop(0.5, "#b37e19");
+          goldGrad.addColorStop(0.62, "#f4d678");
+          goldGrad.addColorStop(0.84, "#c9962b");
+          goldGrad.addColorStop(1.0, "#6c470b");
+
+          ctx.fillStyle = goldGrad;
+          ctx.fillText(mainText, x, mainY);
+
+          // Brilho superior sutil simulando reflexo de espelho
+          ctx.shadowColor = "rgba(255, 245, 200, 0.35)";
+          ctx.shadowBlur = Math.max(Math.round(mainFontSize * 0.08), 4);
+          ctx.shadowOffsetY = -1;
+          ctx.fillStyle = goldGrad;
+          ctx.fillText(mainText, x, mainY);
+
+          // Subtítulo — Poppins Regular
+          ctx.font = `400 ${subFontSize}px "Poppins", sans-serif`;
+          ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
+          ctx.shadowBlur = Math.max(Math.round(subFontSize * 0.45), 6);
+          ctx.shadowOffsetY = 1;
+          ctx.fillStyle = "rgba(255, 246, 219, 0.95)";
+          ctx.fillText(subText, x, subY);
+
+          ctx.restore();
+        } else {
+          const fontSize = Math.max(img.width * 0.04, 60);
+          ctx.globalAlpha = watermarkConfig.opacity;
+          ctx.fillStyle = "white";
+          ctx.font = `black ${fontSize}px "Inter", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+
+          const margin = fontSize * 1.5;
+          const text = albumTitle.toUpperCase();
+          const x = canvas.width / 2;
+          const y = canvas.height - margin;
+          
+          // Draw Shadow for readability
+          ctx.shadowColor = "rgba(0,0,0,0.5)";
+          ctx.shadowBlur = 10;
+          
+          // Draw Text
+          ctx.fillText(text, x, y);
+          
+          // Small Subtitle
+          ctx.font = `300 ${fontSize * 0.4}px "Inter", sans-serif`;
+          ctx.fillText("MINISTÉRIO PROFECIA", x, y + (fontSize * 0.5));
+        }
       }
 
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.9));
@@ -643,6 +756,59 @@ export default function Gallery() {
 
   const WatermarkOverlay = ({ title, size = "normal" }: { title: string, size?: "normal" | "large" }) => {
     if (watermarkConfig.type === "disabled") return null;
+
+    if (isCultoDaVirada(title)) {
+      return (
+        <div
+          className={cn(
+            "absolute pointer-events-none select-none z-10 inset-x-0 bottom-0 flex flex-col items-center justify-end text-center px-3",
+            size === "large" ? "pb-14 md:pb-20 pt-20" : "pb-3 md:pb-5 pt-10"
+          )}
+          style={{
+            background: "linear-gradient(to top, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0) 100%)",
+          }}
+        >
+          <p
+            className={cn(
+              "leading-[1.08] whitespace-nowrap",
+              size === "large"
+                ? "text-4xl sm:text-6xl md:text-7xl lg:text-8xl mb-1"
+                : "text-[18px] sm:text-[22px] md:text-[26px] mb-0.5"
+            )}
+            style={{
+              fontFamily: '"Great Vibes", cursive',
+              fontWeight: 400,
+              backgroundImage:
+                "linear-gradient(180deg, #7a5310 0%, #f8e290 22%, #fff9dc 40%, #b37e19 52%, #f4d678 65%, #c9962b 84%, #6c470b 100%)",
+              WebkitBackgroundClip: "text",
+              backgroundClip: "text",
+              color: "transparent",
+              WebkitTextFillColor: "transparent",
+              filter:
+                "drop-shadow(0 2px 6px rgba(0,0,0,0.75)) drop-shadow(0 0 2px rgba(255,244,196,0.35))",
+            }}
+          >
+            Cristo, meu 2027 é seu!
+          </p>
+          <p
+            className={cn(
+              "tracking-[0.06em] whitespace-nowrap",
+              size === "large"
+                ? "text-xs sm:text-base md:text-xl"
+                : "text-[7px] sm:text-[8px] md:text-[10px]"
+            )}
+            style={{
+              fontFamily: '"Poppins", sans-serif',
+              fontWeight: 400,
+              color: "rgba(255, 246, 219, 0.95)",
+              textShadow: "0 1px 4px rgba(0,0,0,0.85)",
+            }}
+          >
+            Igreja Ministério Profecia • Culto da Virada
+          </p>
+        </div>
+      );
+    }
     
     return (
       <div className={cn(
