@@ -8792,4 +8792,4677 @@ const Admin = () => {
                             {activeTab === "agenda" && selectedItem?.status === "pending" && canCreateEventDirectly && (
                               <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
                                 <Button
-... [truncated for diff preview]
+                                  className="bg-green-500 hover:bg-green-600 text-white rounded-2xl h-12 px-8 font-bold cursor-pointer transition-all"
+                                  onClick={async () => {
+                                    try {
+                                      await setDoc(doc(db, "agenda", selectedItem.id), { status: "approved", updatedAt: serverTimestamp() }, { merge: true });
+                                      firestoreService.clearCache("agenda");
+
+                                      // Notificar criador
+                                      if (selectedItem.authorId) {
+                                        await addDoc(collection(db, "notifications"), {
+                                          userId: selectedItem.authorId,
+                                          title: "Solicitação Aprovada",
+                                          message: `Seu compromisso ${selectedItem.title} foi aprovado por ${profile?.name}.`,
+                                          type: "agenda",
+                                          read: false,
+                                          createdAt: serverTimestamp(),
+                                          eventId: selectedItem.id,
+                                          eventDate: selectedItem.date
+                                        });
+
+                                        // Send chat message
+                                        await addDoc(collection(db, "chats"), {
+                                          participants: ["system", selectedItem.authorId],
+                                          lastMessage: `Seu compromisso ${selectedItem.title} foi aprovado por ${profile?.name}.`,
+                                          lastMessageTime: serverTimestamp(),
+                                          systemChat: true,
+                                          updatedAt: serverTimestamp()
+                                        });
+                                        const chatQuery = query(collection(db, "chats"), where("systemChat", "==", true), where("participants", "array-contains", selectedItem.authorId));
+                                        const chatSnapshot = await getDocs(chatQuery);
+                                        let chatId = null;
+                                        if (!chatSnapshot.empty) chatId = chatSnapshot.docs[0].id;
+                                        if (chatId) {
+                                          await addDoc(collection(db, "chats", chatId, "messages"), {
+                                            text: `Seu compromisso ${selectedItem.title} foi aprovado por ${profile?.name}.`,
+                                            senderId: "system",
+                                            timestamp: serverTimestamp()
+                                          });
+                                        }
+                                      }
+                                      setIsEditing(false);
+                                    } catch (error) {
+                                      console.error("Error approving request: ", error);
+                                    }
+                                  }}
+                                >
+                                  <CheckCheck className="w-4 h-4 mr-2" /> Aprovar
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  className="bg-red-500 hover:bg-red-600 text-white rounded-2xl h-12 px-8 font-bold cursor-pointer transition-all"
+                                  onClick={() => {
+                                    setItemToReject(selectedItem);
+                                    setRejectReason("");
+                                    setIsRejectModalOpen(true);
+                                  }}
+                                >
+                                  <Trash2 className="w-4 h-4 mr-2" /> Reprovar
+                                </Button>
+                              </div>
+                            )}
+                            {activeTab === "eventos" && canEdit && (
+                              <Button
+                                className="w-full sm:w-auto bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] hover:opacity-90 text-white rounded-2xl h-12 px-10 font-bold cursor-pointer"
+                                onClick={() => setIsReadOnly(false)}
+                              >
+                                <Edit className="w-4 h-4 mr-2" /> Editar Evento
+                              </Button>
+                            )}
+                          </>
+                        ) : !isReadOnly && (
+                          <div className="flex flex-col items-end gap-3 w-full sm:w-auto order-1 sm:order-2 sm:ml-auto">
+                            <div className="flex flex-col sm:flex-row items-center gap-4 w-full sm:w-auto">
+                              {activeTab === "eventos" && (
+                                <>
+                                  <div className={cn(
+                                    "flex items-center gap-3 px-4 py-2 rounded-2xl transition-all",
+                                    (formData.typeEvent === "evento" || !formData.typeEvent)
+                                      ? "bg-[#FF0A6C]/10 border border-[#FF0A6C]/20"
+                                      : formData.typeEvent === "culto"
+                                        ? "bg-[#00FFFF]/10 border border-[#00FFFF]/20"
+                                        : "bg-[#FF2525]/10 border border-[#FF2525]/20"
+                                  )}>
+                                    <input
+                                      type="checkbox"
+                                      id="notifyAllGlobal"
+                                      className={cn(
+                                        "w-5 h-5 rounded-lg cursor-pointer",
+                                        (formData.typeEvent === "evento" || !formData.typeEvent)
+                                          ? "accent-[#FF0A6C]"
+                                          : formData.typeEvent === "culto"
+                                            ? "accent-[#00FFFF]"
+                                            : "accent-[#FF2525]"
+                                      )}
+                                      checked={formData.notifyAll || false}
+                                      onChange={(e) => setFormData({ ...formData, notifyAll: e.target.checked })}
+                                    />
+                                    <label
+                                      htmlFor="notifyAllGlobal"
+                                      className={cn(
+                                        "text-[10px] font-black uppercase tracking-[0.2em] cursor-pointer select-none",
+                                        (formData.typeEvent === "evento" || !formData.typeEvent)
+                                          ? "text-[#FF0A6C]"
+                                          : formData.typeEvent === "culto"
+                                            ? "text-[#00FFFF]"
+                                            : "text-[#FF2525]"
+                                      )}
+                                    >
+                                      Notificar push
+                                    </label>
+                                  </div>
+                                  <div className="flex items-center gap-3 px-4 py-2 rounded-2xl bg-red-500/10 border border-red-500/20">
+                                    <input
+                                      type="checkbox"
+                                      id="hideFromClicks"
+                                      className="w-5 h-5 accent-red-500 rounded-lg cursor-pointer"
+                                      checked={formData.hideFromClicks || false}
+                                      onChange={(e) => setFormData({ ...formData, hideFromClicks: e.target.checked })}
+                                    />
+                                    <label htmlFor="hideFromClicks" className="text-[10px] font-black text-red-500 uppercase tracking-[0.2em] cursor-pointer select-none">
+                                      Ocultar de Clicks Recentes
+                                    </label>
+                                  </div>
+                                  <div className="flex items-center gap-3 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+                                    <input
+                                      type="checkbox"
+                                      id="hidden"
+                                      className="w-5 h-5 accent-amber-600 rounded-lg cursor-pointer"
+                                      checked={formData.hidden || false}
+                                      onChange={(e) => setFormData({ ...formData, hidden: e.target.checked })}
+                                    />
+                                    <label htmlFor="hidden" className="text-[10px] font-black text-amber-600 uppercase tracking-[0.2em] cursor-pointer select-none">
+                                      Ocultar Registro (Link Direto)
+                                    </label>
+                                  </div>
+                                </>
+                              )}
+                              {(activeTab !== 'membros' && activeTab !== 'visitantes') && (
+                                <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full sm:w-auto">
+                                  <Button
+                                    variant="ghost"
+                                    disabled={isSubmitting}
+                                    onClick={() => { setIsEditing(false); setSelectedItem(null); }}
+                                    className={cn(
+                                      "w-full sm:w-auto rounded-2xl h-12 px-6 font-bold cursor-pointer border transition-all",
+                                      isDarkMode
+                                        ? "text-white hover:bg-white/5 border-white/10"
+                                        : "text-black hover:bg-black/5 border-black/10"
+                                    )}
+                                  >
+                                    Cancelar
+                                  </Button>
+                                  <Button
+                                    className={cn(
+                                      "w-full sm:w-auto hover:opacity-90 rounded-2xl h-12 px-10 font-bold cursor-pointer disabled:opacity-50 border-none transition-all shadow-lg",
+                                      activeTab === "eventos"
+                                        ? (formData.typeEvent === "evento" || !formData.typeEvent)
+                                          ? "bg-gradient-to-r from-[#FF0A6C] to-[#2D23FF] text-white shadow-[#FF0A6C]/20"
+                                          : formData.typeEvent === "culto"
+                                            ? "bg-gradient-to-r from-[#FFE53B] to-[#00FFFF] text-black shadow-[#00FFFF]/20"
+                                            : "bg-gradient-to-r from-[#FFE53B] to-[#FF2525] text-white shadow-[#FF2525]/20"
+                                        : "bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] text-white shadow-[#7300FF]/20"
+                                    )}
+                                    onClick={handleSave}
+                                    disabled={isSubmitting}
+                                  >
+                                    <Save className="w-4 h-4 mr-2" /> {isSubmitting ? "Salvando..." : activeTab === 'agenda-direcao' ? "Salvar Compromisso" : "Salvar"}
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Link de Acesso Direto - Exibido apenas se hidden estiver marcado */}
+                            {activeTab === "eventos" && formData.hidden && (
+                              <div className="w-full p-4 rounded-2xl bg-[#BF76FF]/5 border border-[#BF76FF]/10 space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[9px] font-black uppercase tracking-widest text-[#BF76FF]">Link de Acesso Direto</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const link = `https://ministerioprofecia.com.br/eventos/${slugify(formData.title || "novo-registro")}`;
+                                      navigator.clipboard.writeText(link);
+                                      appAlert("Link copiado para a área de transferência!", "success");
+                                    }}
+                                    className="text-[9px] font-black uppercase tracking-widest text-[#BF76FF] hover:underline cursor-pointer"
+                                  >
+                                    Copiar Link
+                                  </button>
+                                </div>
+                                <div className={cn("p-3 rounded-xl text-[11px] font-mono select-all overflow-x-auto break-all", isDarkMode ? "bg-black/40 text-gray-300" : "bg-white text-gray-700 border border-black/5")}>
+                                  https://ministerioprofecia.com.br/eventos/{slugify(formData.title || "novo-registro")}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {isReadOnly && !(isReadOnly && activeTab === "agenda-direcao") && (
+                          <Button
+                            variant="ghost"
+                            className={cn(
+                              "w-full sm:w-auto rounded-2xl h-12 px-8 text-gray-400 cursor-pointer order-2 sm:order-3",
+                              "sm:ml-auto"
+                            )}
+                            onClick={() => setIsEditing(false)}
+                          >
+                            Voltar
+                          </Button>
+                        )}
+                        {selectedItem && !isReadOnly && canDelete && (
+                          <Button
+                            variant="ghost"
+                            className="w-full sm:w-auto text-red-500 hover:bg-red-500/10 rounded-2xl h-12 px-6 cursor-pointer order-3 sm:order-1"
+                            onClick={() => {
+                              const col = selectedItem.type === 'post' ? 'posts' :
+                                selectedItem.type === 'agenda' ? 'agenda' :
+                                  selectedItem.type === 'agenda-direcao' ? 'agenda-direcao' :
+                                    activeTab === "eventos" ? "posts" :
+                                      activeTab === "membros" || activeTab === "visitantes" ? "members" :
+                                        activeTab === "agenda-direcao" ? "agenda-direcao" :
+                                          "agenda";
+                              handleDelete(selectedItem, col);
+                            }}
+                          >
+                            {(activeTab === "membros" || activeTab === "visitantes") ? (
+                              <>
+                                <span className="relative mr-2 flex items-center">
+                                  <UserMinus className="w-4 h-4" />
+                                </span>
+                                Excluir Membro
+                              </>
+                            ) : (
+                              <>
+                                <Trash2 className="w-4 h-4 mr-2" /> Excluir
+                              </>
+                            )}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </Card>
+
+                  {/* Floating Save Button — Member/Visitor Edit */}
+                  {isEditing && (activeTab === "membros" || activeTab === "visitantes") && !isReadOnly && (
+                    <div className="fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-10 fade-in duration-300">
+                      <div className={cn(
+                        "p-2.5 rounded-[24px] border backdrop-blur-xl shadow-2xl flex items-center gap-4 transition-all duration-300",
+                        isDarkMode
+                          ? "bg-black/80 border-[#BF76FF]/30 shadow-[#BF76FF]/10"
+                          : "bg-white/80 border-[#BF76FF]/20 shadow-black/10"
+                      )}>
+                        <div className="pl-4 pr-1 hidden sm:block">
+                          <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Editar Perfil</p>
+                          <p className="text-[9px] text-[#BF76FF] font-bold">Você tem alterações pendentes</p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          disabled={isSubmitting}
+                          onClick={() => { setIsEditing(false); setSelectedItem(null); }}
+                          className={cn(
+                            "rounded-xl h-11 px-5 font-bold text-xs transition-colors",
+                            isDarkMode ? "text-white hover:bg-white/5 border border-white/10" : "text-black hover:bg-black/5 border border-black/10"
+                          )}
+                        >
+                          Cancelar
+                        </Button>
+                        <Button
+                          disabled={isSubmitting}
+                          onClick={handleSave}
+                          className={cn(
+                            "rounded-xl h-11 px-6 font-bold text-xs transition-all duration-300 min-w-[140px]",
+                            isSubmitting
+                              ? "bg-gray-600 text-white cursor-wait"
+                              : "bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] hover:opacity-90 text-white shadow-lg shadow-[#7300FF]/25"
+                          )}
+                        >
+                          {isSubmitting ? (
+                            <><span className="animate-spin mr-2">⟳</span>Salvando...</>
+                          ) : (
+                            <><Save className="w-4 h-4 mr-2" />Salvar</>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : activeTab === "tons" ? (
+                <div className="space-y-6 pb-32">
+                  <Suspense fallback={<ViewLoader />}>
+                    <TonsView isDark={isDarkMode} members={members} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} />
+                  </Suspense>
+                </div>
+
+              ) : (activeTab === "membros" || activeTab === "visitantes") && !isEditing ? (
+                <div className="space-y-6">
+                  {viewingMember ? (
+                    <MemberProfile
+                      member={viewingMember}
+                      isDark={isDarkMode}
+                      notifications={notifications}
+                      logs={logs}
+                      agenda={agenda}
+                      onBack={() => setViewingMember(null)}
+                      onEdit={(canEditProfiles || viewingMember.email === user?.email) ? () => {
+                        setSelectedItem(viewingMember);
+                        setFormData(viewingMember);
+                        setIsReadOnly(false);
+                        setIsEditing(true);
+                        setViewingMember(null);
+                      } : undefined}
+                      onChat={() => {
+                        setViewingMember(null);
+                        setRightSidebarView("chat-active");
+                        setActiveChatUser(viewingMember);
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+                        <div className="flex items-center gap-4">
+                          <h2 className={cn("text-2xl font-bold transition-colors", isDarkMode ? "text-white" : "text-black")}>
+                            {showPending ? "Solicitações de Cadastro" : activeTab === "visitantes" ? "Visitantes Cadastrados" : "Membros da Equipe"}
+                          </h2>
+                          <div className="flex items-center gap-2">
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                          {isAdminOrDev && (
+                            <>
+                              {!showPending && activeTab === "membros" ? (
+                                <>
+                                  <Button
+                                    className={cn(
+                                      "w-full sm:w-auto rounded-xl h-11 px-4 font-bold truncate transition-all shadow-lg text-xs flex items-center gap-2",
+                                      isDarkMode ? "bg-white/10 text-white hover:bg-white/20" : "bg-black/5 text-black hover:bg-black/10"
+                                    )}
+                                    onClick={() => {
+                                      setActiveTab("visitantes");
+                                      setShowPending(false);
+                                    }}
+                                  >
+                                    <UserSearch className="w-4 h-4" />
+                                    Visitantes
+                                  </Button>
+                                  {pendingMembers.length > 0 && (
+                                    <Button
+                                      className="w-full sm:w-auto bg-red-500 hover:bg-red-600 text-white shadow-lg shadow-red-500/20 rounded-xl h-11 px-4 font-bold truncate transition-all text-xs flex items-center gap-2"
+                                      onClick={() => setShowPending(true)}
+                                    >
+                                      <UserPlus className="w-4 h-4" />
+                                      Solicitações
+                                      <span className="bg-white text-red-500 text-[10px] w-5 h-5 rounded-full flex items-center justify-center font-black ml-1">
+                                        {pendingMembers.length}
+                                      </span>
+                                    </Button>
+                                  )}
+                                </>
+                              ) : (
+                                <Button
+                                  className={cn(
+                                    "w-full sm:w-auto rounded-xl h-11 px-4 font-bold truncate transition-all shadow-lg text-xs flex items-center gap-2",
+                                    isDarkMode ? "bg-white/10 text-white hover:bg-white/20" : "bg-black/5 text-black hover:bg-black/10"
+                                  )}
+                                  onClick={() => {
+                                    setActiveTab("membros");
+                                    setShowPending(false);
+                                  }}
+                                >
+                                  <Users className="w-4 h-4" />
+                                  Ver Membros Ativos
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="space-y-12">
+                        {(() => {
+                          // Agrupar membros por cargo para exibição hierárquica
+                          const groups = allRoles.reduce((acc, role) => {
+                            if (role === "Diaconisa") return acc; // Agrupado com Diácono
+
+                            const roleName = role === "Diácono" ? "Diácono/Diaconisa" : role;
+                            const membersInRole = activeMembersForDisplay.filter(m => {
+                              // Extrair todos os cargos possíveis (do campo role, roles e ministries)
+                              const mRoles = new Set<string>();
+                              if (m.role) mRoles.add(m.role);
+                              if (m.roles && Array.isArray(m.roles)) {
+                                m.roles.forEach((r: any) => mRoles.add(typeof r === 'string' ? r : r.name));
+                              }
+                              if (m.ministries && Array.isArray(m.ministries)) {
+                                m.ministries.forEach((min: any) => mRoles.add(typeof min === 'string' ? min : min.name));
+                              }
+
+                              const rolesArray = Array.from(mRoles).map(r => r.toLowerCase().trim());
+                              const targetRole = role.toLowerCase().trim();
+
+                              if (targetRole === "diácono" || targetRole === "diaconisa") {
+                                return rolesArray.some(r => r.includes("diácono") || r.includes("diacono") || r.includes("diaconisa"));
+                              }
+                              return rolesArray.some(r => r === targetRole || r.includes(targetRole));
+                            });
+
+                            if (membersInRole.length > 0) {
+                              acc.push({ name: roleName, members: membersInRole, color: ROLE_COLORS[role] || "#BF76FF" });
+                            }
+                            return acc;
+                          }, [] as { name: string, members: any[], color: string }[]);
+
+                          // Outros que não se encaixam nos cargos principais
+                          const otherMembers = activeMembersForDisplay.filter(m => {
+                            const mRoles = new Set<string>();
+                            if (m.role) mRoles.add(m.role);
+                            if (m.roles && Array.isArray(m.roles)) {
+                              m.roles.forEach((r: any) => mRoles.add(typeof r === 'string' ? r : r.name));
+                            }
+                            if (m.ministries && Array.isArray(m.ministries)) {
+                              m.ministries.forEach((min: any) => mRoles.add(typeof min === 'string' ? min : min.name));
+                            }
+                            const rolesArray = Array.from(mRoles).map(r => r.toLowerCase().trim());
+                            return !allRoles.some(role => {
+                              const targetRole = role.toLowerCase().trim();
+                              if (targetRole === "diácono" || targetRole === "diaconisa") {
+                                return rolesArray.some(r => r.includes("diácono") || r.includes("diacono") || r.includes("diaconisa"));
+                              }
+                              return rolesArray.some(r => r === targetRole || r.includes(targetRole));
+                            });
+                          });
+
+                          if (otherMembers.length > 0) {
+                            groups.push({ name: "Outros", members: otherMembers, color: "#8E8E93" });
+                          }
+
+                          if (groups.length === 0) {
+                            return (
+                              <div className="text-center py-12 text-gray-500">
+                                {showPending ? "Nenhuma solicitação de cadastro pendente." : "Nenhum membro ativo encontrado."}
+                              </div>
+                            );
+                          }
+
+                          return groups.map((group) => (
+                            <div key={`group-${group.name}`} className="space-y-6">
+                              <div className="flex items-center gap-4">
+                                <div className="w-2 h-6 rounded-full" style={{ backgroundColor: group.color }} />
+                                <h3 className="text-sm font-black uppercase tracking-[0.3em]" style={{ color: isDarkMode ? "white" : "black" }}>
+                                  {group.name}
+                                </h3>
+                                <div className="h-px flex-1" style={{ backgroundColor: isDarkMode ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)" }} />
+                                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{group.members.length} {group.members.length === 1 ? "membro" : "membros"}</span>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                                {group.members.map((member, i) => (
+                                  <div key={member.id || i} className="animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ animationDelay: `${i * 30}ms` }}>
+                                    <div className={cn("p-4 rounded-2xl border transition-colors", isDarkMode ? "bg-[#1a1a1a] border-white/5" : "bg-white border-black/5 shadow-sm")}>
+                                      <TeamMember
+                                        member={member}
+                                        active={member.email === user?.email}
+                                        onWhatsApp={() => openWhatsApp(member)}
+                                        onNoWhatsApp={() => setNoWhatsAppUser(member)}
+                                        onViewProfile={() => {
+                                          setViewingMember(member);
+                                        }}
+                                        onEditProfile={(canEditProfiles || member.email === user?.email) ? () => {
+                                          setSelectedItem(member);
+                                          setFormData(member);
+                                          setIsReadOnly(false);
+                                          setIsEditing(true);
+                                          setViewingMember(null);
+                                        } : undefined}
+                                        onUpdateRole={(m) => {
+                                          setMemberToProcess(m);
+                                          setIsRoleEditModalOpen(true);
+                                        }}
+                                        onReject={(m) => {
+                                          setMemberToProcess(m);
+                                          setIsMemberRejectModalOpen(true);
+                                        }}
+                                        onApprove={(memberId: string) => {
+                                          setMembers((prev: any[]) => prev.map((m: any) =>
+                                            m.id === memberId ? { ...m, status: 'active' } : m
+                                          ));
+                                        }}
+                                        onDelete={(canDelete || member.email === user?.email) ? () => handleDelete(member, "members") : undefined}
+                                        isDark={isDarkMode}
+                                        isAdmin={isAdminOrDev}
+                                        logAction={logAction}
+                                      />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ));
+                        })()}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : activeTab === "radio" ? (
+                <div className="space-y-6 pb-32">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+                    <h2 className={cn("text-2xl font-black transition-colors uppercase tracking-tighter", isDarkMode ? "text-white" : "text-black")}>Gestão da Rádio</h2>
+                    <div className="flex flex-wrap items-center gap-2 bg-white/5 p-1 rounded-xl border border-white/5">
+                      <button
+                        onClick={() => setRadioSubTab("tracks")}
+                        className={cn("px-4 py-2 rounded-lg text-xs font-bold transition-all", radioSubTab === "tracks" ? "bg-[#BF76FF] text-white shadow-lg shadow-[#BF76FF]/20" : "text-gray-500 hover:text-gray-300")}
+                      >
+                        Músicas (YouTube)
+                      </button>
+                      <button
+                        onClick={() => setRadioSubTab("vignettes")}
+                        className={cn("px-4 py-2 rounded-lg text-xs font-bold transition-all", radioSubTab === "vignettes" ? "bg-[#BF76FF] text-white shadow-lg shadow-[#BF76FF]/20" : "text-gray-500 hover:text-gray-300")}
+                      >
+                        Vinhetas
+                      </button>
+                      <button
+                        onClick={() => setRadioSubTab("artists")}
+                        className={cn("px-4 py-2 rounded-lg text-xs font-bold transition-all", radioSubTab === "artists" ? "bg-[#BF76FF] text-white shadow-lg shadow-[#BF76FF]/20" : "text-gray-500 hover:text-gray-300")}
+                      >
+                        Artistas
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center mb-8">
+                    <p className="text-sm text-gray-500">
+                      {radioSubTab === "tracks" ? "Gerencie a playlist de louvores do YouTube." : radioSubTab === "vignettes" ? "Gerencie as vinhetas e chamadas rápidas." : "Cadastre perfis de artistas tocados na rádio."}
+                    </p>
+                    {canCreate && (
+                      <Button
+                        className="bg-gradient-to-r from-[#BF76FF] to-[#8E44AD] hover:opacity-90 text-white rounded-xl h-12 px-6 font-bold"
+                        onClick={() => {
+                          setSelectedItem(null);
+                          setFormData(radioSubTab === "tracks" ? { order: radioTracks.length + 1 } : {});
+                          setIsReadOnly(false);
+                          setIsEditing(true);
+                        }}
+                      >
+                        <Plus className="w-4 h-4 mr-2" /> {radioSubTab === "tracks" ? "Adicionar Música" : radioSubTab === "vignettes" ? "Adicionar Vinheta" : "Adicionar Artista"}
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredItems.map(item => (
+                      <div
+                        key={item.id}
+                        className={cn("p-4 rounded-2xl border transition-all cursor-pointer relative group overflow-hidden", isDarkMode ? "bg-[#1a1a1a] border-white/5 hover:bg-[#222] hover:border-[#BF76FF]/30" : "bg-white border-black/5 hover:bg-gray-50 hover:border-[#BF76FF]/30")}
+                        onClick={() => {
+                          setSelectedItem(item);
+                          setFormData(item);
+                          setIsReadOnly(!canEdit);
+                          setIsEditing(true);
+                        }}
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shrink-0 overflow-hidden relative", isDarkMode ? "bg-black" : "bg-gray-100")}>
+                            {radioSubTab === "tracks" ? (
+                              <img src={`https://img.youtube.com/vi/${item.youtubeId}/mqdefault.jpg`} className="w-full h-full object-cover" alt="" />
+                            ) : (
+                              <img src={item.thumbnail || "https://picsum.photos/seed/mic/100/100"} className="w-full h-full object-cover" alt="" />
+                            )}
+                            <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                              {radioSubTab === "artists" ? <User className="w-4 h-4 text-white" /> : <Play className="w-4 h-4 text-white fill-current" />}
+                            </div>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h4 className={cn("font-bold truncate text-sm uppercase tracking-tight", isDarkMode ? "text-white" : "text-black")}>{item.title || item.name}</h4>
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-widest flex items-center gap-1.5">
+                              {radioSubTab === "tracks" ? <><Youtube className="w-3 h-3" /> Música</> : radioSubTab === "vignettes" ? <><Radio className="w-3 h-3" /> Vinheta</> : <><User className="w-3 h-3" /> Artista</>}
+                            </p>
+                          </div>
+                          <div className="flex flex-col items-end gap-1">
+                            <button className="p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                              <Edit className="w-4 h-4 text-gray-500" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {filteredItems.length === 0 && (
+                      <div className="col-span-full bg-white/5 border border-dashed border-white/10 rounded-2xl py-20 flex flex-col items-center justify-center text-gray-500">
+                        <Music className="w-12 h-12 mb-4 opacity-20" />
+                        <p className="font-bold uppercase tracking-widest text-xs">Nenhum item encontrado.</p>
+                        <p className="text-[10px] mt-1 opacity-60">Comece adicionando {radioSubTab === "tracks" ? "suas músicas favoritas" : radioSubTab === "vignettes" ? "suas vinhetas" : "artistas"}.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : activeTab === "videos" ? (
+                <div className="w-full pb-32">
+                  <Suspense fallback={<ViewLoader />}>
+                    <VideosView isDark={isDarkMode} />
+                  </Suspense>
+                </div>
+              ) : activeTab === "avisos" ? (
+                <Suspense fallback={<ViewLoader />}>
+                  <AvisosView isDark={isDarkMode} />
+                </Suspense>
+              ) : activeTab === "ebd" ? (
+                <Suspense fallback={<ViewLoader />}>
+                  <EBDAdminView isDark={isDarkMode} />
+                </Suspense>
+              ) : (activeTab === "eventos" || activeTab === "noticias") && !isEditing ? (
+                <div className="w-full pb-32">
+                  <Suspense fallback={<ViewLoader />}>
+                    <EventosView
+                      events={filteredItems}
+                      isDark={isDarkMode}
+                      canEdit={canEdit}
+                      canDelete={canDelete}
+                      canCreate={canCreate}
+                      hasMore={activeTab === "eventos" ? posts.length >= eventsLimit : blog.length >= newsLimit}
+                      onLoadMore={() => {
+                        if (activeTab === "eventos") setEventsLimit(prev => prev + 5);
+                        else setNewsLimit(prev => prev + 5);
+                      }}
+                      title={activeTab === "eventos" ? "Eventos do Mês" : "Notícias"}
+                      buttonLabel={activeTab === "eventos" ? "Cadastrar novo evento" : "Nova matéria"}
+                      buttonIcon={activeTab === "eventos" ? Plus : Newspaper}
+                      emptyLabel={activeTab === "eventos" ? "Nenhum evento cadastrado." : "Nenhuma notícia publicada."}
+                      onNewEvent={(type) => {
+                        setSelectedItem(null);
+                        setFormData({
+                          organization: profile?.role || "Membro",
+                          typeEvent: type || 'evento',
+                          scope: 'interno',
+                          invitedMembers: [],
+                          guests: [],
+                          driveFolders: [],
+                          status: 'approved'
+                        });
+                        setIsReadOnly(false);
+                        setIsEditing(true);
+                      }}
+                      onViewEvent={(item) => {
+                        setSelectedItem(item);
+                        setFormData(item);
+                        setIsReadOnly(true);
+                        setIsEditing(true);
+                      }}
+                      onEditEvent={(item) => {
+                        setSelectedItem(item);
+                        setFormData(item);
+                        setIsReadOnly(false);
+                        setIsEditing(true);
+                      }}
+                      onDeleteEvent={(item) => {
+                        handleDelete(item, activeTab === "noticias" ? "blog" : "posts");
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              ) : activeTab === "logins" ? (
+                <div className="space-y-6 pb-32">
+                  <Suspense fallback={<ViewLoader />}>
+                    <SavedLoginsAdmin isDark={isDarkMode} />
+                  </Suspense>
+                </div>
+              ) : activeTab === "agenda" ? (
+                <div className="space-y-6 pb-32">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+                    <h2 className={cn("text-3xl font-black transition-colors uppercase tracking-tighter", isDarkMode ? "text-white" : "text-black")}>Agenda Geral</h2>
+                  </div>
+                  <CalendarView
+                    agenda={mergedAgenda}
+                    highlightedDate={highlightedAgendaDate}
+                    onClearHighlight={() => setHighlightedAgendaDate(null)}
+                    isDark={isDarkMode}
+                    canEdit={hasPermission('edit', 'agenda')}
+                    canDelete={hasPermission('delete', 'agenda')}
+                    canCreateDirectly={canCreateEventDirectly}
+                    canRequestDate={true}
+                    canNotify={canNotifyOrganizer}
+                    onNotifyOrganizer={handleNotifyOrganizer}
+                    canImportExisting={canViewTab('agenda-direcao')}
+                    onImportExisting={() => setIsImportEventDialogOpen(true)}
+                    onRequestDate={(date) => {
+                      setRequestFormData({ date: format(date, "yyyy-MM-dd") });
+                      setIsRequestingDate(true);
+                    }}
+                    onNewEvent={(date) => {
+                      setSelectedItem(null);
+                      setFormData({
+                        date: format(date, "yyyy-MM-dd'T'19:00"),
+                        organization: profile?.name || user?.displayName || "",
+                        organizerId: profile?.id || user?.uid || null
+                      });
+                      setIsReadOnly(false);
+                      setIsEditing(true);
+                    }}
+                    onViewEvent={(item) => {
+                      setSelectedItem(item);
+                      setFormData(item);
+                      setIsReadOnly(true);
+                      setIsEditing(true);
+                    }}
+                    onEditEvent={(item) => {
+                      setSelectedItem(item);
+                      setFormData(item);
+                      setIsReadOnly(false);
+                      setIsEditing(true);
+                    }}
+                    onDeleteEvent={(item) => {
+                      const col = item.type === 'post' ? 'posts' : 'agenda';
+                      handleDelete(item, col);
+                    }}
+                    agendaType="general"
+                  />
+                </div>
+              ) : activeTab === "visao-geral" ? (
+                <div className="space-y-8 md:space-y-12 flex flex-col">
+                  {/* Section: Summary Cards */}
+                  {isAdminOrDev && (
+                    <div className="mt-4">
+                      {(() => {
+                        // TIME BUCKETS (Line Chart)
+                        const now = new Date();
+                        let buckets: any[] = [];
+
+                        const parseFlexibleDate = (dateVal: any): Date | null => {
+                          if (!dateVal) return null;
+                          if (dateVal instanceof Date) return dateVal;
+                          if (typeof dateVal === 'object' && dateVal.toDate && typeof dateVal.toDate === 'function') {
+                            return dateVal.toDate();
+                          }
+                          if (typeof dateVal === 'object' && dateVal.seconds !== undefined) {
+                            return new Date(dateVal.seconds * 1000);
+                          }
+                          if (typeof dateVal !== 'string') return null;
+                          const dStr = dateVal.trim();
+
+                          // Match DD/MM/YYYY pattern
+                          const brMatch = dStr.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+                          if (brMatch) {
+                            const day = parseInt(brMatch[1], 10);
+                            const month = parseInt(brMatch[2], 10) - 1;
+                            const year = parseInt(brMatch[3], 10);
+
+                            // Match HH:mm pattern
+                            const timeMatch = dStr.match(/(\d{2}):(\d{2})/);
+                            if (timeMatch) {
+                              const hour = parseInt(timeMatch[1], 10);
+                              const minute = parseInt(timeMatch[2], 10);
+                              return new Date(year, month, day, hour, minute, 0);
+                            }
+                            return new Date(year, month, day, 12, 0, 0);
+                          }
+
+                          // Match YYYY-MM-DD pattern to prevent timezone shifting
+                          const isoMatch = dStr.match(/(\d{4})-(\d{2})-(\d{2})/);
+                          if (isoMatch) {
+                            const year = parseInt(isoMatch[1], 10);
+                            const month = parseInt(isoMatch[2], 10) - 1;
+                            const day = parseInt(isoMatch[3], 10);
+
+                            // Match HH:mm pattern
+                            const timeMatch = dStr.match(/[T ](\d{2}):(\d{2})/);
+                            if (timeMatch) {
+                              const hour = parseInt(timeMatch[1], 10);
+                              const minute = parseInt(timeMatch[2], 10);
+                              return new Date(year, month, day, hour, minute, 0);
+                            }
+                            return new Date(year, month, day, 12, 0, 0);
+                          }
+
+                          const parsed = new Date(dStr);
+                          if (!isNaN(parsed.getTime())) return parsed;
+                          return null;
+                        };
+
+                        if (chartTimeFilter === 'week') {
+                          const daysStr = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+                          const currentDay = now.getDay();
+                          // If Sunday (0), Monday was 6 days ago. Else it was currentDay - 1 days ago.
+                          const daysSinceMonday = currentDay === 0 ? 6 : currentDay - 1;
+
+                          buckets = Array.from({ length: 7 }).map((_, i) => {
+                            // Start from Monday of the current week (i = 0 is Monday ... i = 6 is Sunday)
+                            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSinceMonday + i);
+                            const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0);
+                            const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
+                            return { label: daysStr[d.getDay()], start, end, eventos: 0, visitas: 0, cultos: 0, eventsList: [] };
+                          });
+                        } else if (chartTimeFilter === 'month') {
+                          buckets = Array.from({ length: 4 }).map((_, i) => {
+                            // Centered around this week: -14 to +14 days in blocks of 7
+                            const offset = -14 + i * 7;
+                            const dStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+                            const dEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset + 7);
+
+                            let label = "";
+                            if (i === 0) label = "2 Sem. Atrás";
+                            else if (i === 1) label = "Última Sem.";
+                            else if (i === 2) label = "Esta Sem.";
+                            else label = "Próx. Sem.";
+
+                            return { label, start: dStart, end: dEnd, eventos: 0, visitas: 0, cultos: 0, eventsList: [] };
+                          });
+                        } else if (chartTimeFilter === 'year') {
+                          const monthsStr = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+                          buckets = Array.from({ length: 6 }).map((_, i) => {
+                            // Centered around this month: -3 to +2 months
+                            const d = new Date(now.getFullYear(), now.getMonth() - 3 + i, 1);
+                            const start = new Date(d.getFullYear(), d.getMonth(), 1, 0, 0, 0);
+                            const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59);
+                            return { label: monthsStr[d.getMonth()], start, end, eventos: 0, visitas: 0, cultos: 0, eventsList: [] };
+                          });
+                        } else {
+                          buckets = Array.from({ length: 4 }).map((_, i) => {
+                            // Centered around this year: -2 to +1 years
+                            const year = now.getFullYear() - 2 + i;
+                            const start = new Date(year, 0, 1, 0, 0, 0);
+                            const end = new Date(year, 11, 31, 23, 59, 59);
+                            return { label: `${year}`, start, end, eventos: 0, visitas: 0, cultos: 0, eventsList: [] };
+                          });
+                        }
+
+                        // Count data from mergedAgenda to be real and function perfectly
+                        mergedAgenda.forEach(p => {
+                          if (!p.date) return;
+
+                          // Exclude items from "agenda" (internal meetings) and "blog" (news) collections
+                          // Only count real public events, cults, and visits from the "posts" (Eventos) collection
+                          if (p.type === 'agenda' || p.type === 'blog') return;
+
+                          // Determine typeEvent with robust fallbacks based on title keywords if not set
+                          let type = p.typeEvent || 'evento';
+                          if (!p.typeEvent && p.title) {
+                            const titleLower = p.title.toLowerCase();
+                            if (
+                              titleLower.includes('culto') ||
+                              titleLower.includes('ceia') ||
+                              titleLower.includes('libertação') ||
+                              titleLower.includes('adoração') ||
+                              titleLower.includes('oração') ||
+                              titleLower.includes('oracao')
+                            ) {
+                              type = 'culto';
+                            } else if (titleLower.includes('visita') || titleLower.includes('visitas')) {
+                              type = 'visita';
+                            }
+                          }
+
+                          const pd = parseFlexibleDate(p.date);
+                          if (!pd) return;
+                          for (let b of buckets) {
+                            if (pd >= b.start && pd <= b.end) {
+                              if (type === 'evento') b.eventos++;
+                              if (type === 'visita') b.visitas++;
+                              if (type === 'culto') b.cultos++;
+                              if (!b.eventsList) b.eventsList = [];
+                              b.eventsList.push({ ...p, typeEvent: type });
+                              break;
+                            }
+                          }
+                        });
+
+                        const maxValueLine = Math.max(10, ...buckets.map(b => b[activeMetric]));
+
+                        const width = 800;
+                        const height = 300;
+                        const paddingX = 60;
+                        const paddingY = 40;
+
+                        const getPath = () => {
+                          if (buckets.length === 0) return { d: '', pts: [] };
+                          const pts = buckets.map((b, i) => ({
+                            x: paddingX + i * ((width - 2 * paddingX) / Math.max(1, buckets.length - 1)),
+                            y: height - paddingY - (b[activeMetric] / maxValueLine) * (height - 2 * paddingY),
+                            value: b[activeMetric],
+                            label: b.label,
+                            bucket: b
+                          }));
+                          let d = `M ${pts[0].x},${pts[0].y} `;
+                          for (let i = 0; i < pts.length - 1; i++) {
+                            const cpX = (pts[i].x + pts[i + 1].x) / 2;
+                            d += `C ${cpX},${pts[i].y} ${cpX},${pts[i + 1].y} ${pts[i + 1].x},${pts[i + 1].y} `;
+                          }
+                          return { d, pts };
+                        };
+
+                        const activeLine = getPath();
+                        const pts = activeLine.pts;
+                        let areaD = "";
+                        if (pts.length > 0) {
+                          areaD = `${activeLine.d} L ${pts[pts.length - 1].x},${height - paddingY} L ${pts[0].x},${height - paddingY} Z`;
+                        }
+
+                        const metricColor = activeMetric === 'eventos'
+                          ? '#BF76FF'
+                          : activeMetric === 'cultos'
+                            ? (isDarkMode ? '#FFFFFF' : '#333333')
+                            : '#FF007F';
+
+                        const getTooltipLabel = (b: any) => {
+                          if (!b) return "";
+                          if (chartTimeFilter === 'week') {
+                            return format(b.start, "dd 'de' MMMM, yyyy", { locale: ptBR });
+                          } else if (chartTimeFilter === 'month') {
+                            return `${format(b.start, "dd/MM")} a ${format(b.end, "dd/MM/yyyy")}`;
+                          } else if (chartTimeFilter === 'year') {
+                            return format(b.start, "MMMM 'de' yyyy", { locale: ptBR });
+                          } else {
+                            return `Ano de ${b.label}`;
+                          }
+                        };
+
+                        // ROLES DONUT CHART
+                        const roleColors = ['#BF76FF', '#FFFFFF', '#FF007F', '#FFD700', '#00FFFF', '#39FF14', '#FF4500', '#1E90FF', '#FF1493', '#00FA9A', '#9370DB', '#FF8C00'];
+                        const roleCountsMap: Record<string, number> = {};
+                        members.forEach(m => {
+                          if (
+                            m.role === 'Administradores' ||
+                            m.role === 'Administrador Master' ||
+                            m.role === 'Desenvolvedor' ||
+                            m.status === 'visitor' ||
+                            m.role?.toLowerCase() === 'visitante'
+                          ) return;
+                          if (!m.role) return;
+                          roleCountsMap[m.role] = (roleCountsMap[m.role] || 0) + 1;
+                        });
+                        const roleData = Object.entries(roleCountsMap).map(([label, value], i) => ({
+                          label, value: value as number, color: roleColors[i % roleColors.length]
+                        })).sort((a, b) => b.value - a.value);
+
+                        const totalRoles = roleData.reduce((acc, item) => acc + item.value, 0) || 1;
+                        const radius = 40;
+                        const circumference = 2 * Math.PI * radius;
+                        let accPct = 0;
+                        const pieSlices = roleData.map(item => {
+                          const pct = item.value / totalRoles;
+                          const strokeLen = pct * circumference;
+                          const offset = -accPct * circumference;
+                          accPct += pct;
+                          return { ...item, strokeLen, offset };
+                        });
+
+                        return (
+                          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+
+                            {/* MULTILINE TIME CHART */}
+                            <div className={cn("xl:col-span-2 p-6 md:p-8 rounded-[32px] border transition-all overflow-hidden relative group/chartcard", isDarkMode ? "bg-[#111] border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                              <div className="flex flex-col xl:flex-row xl:items-center justify-between mb-8 gap-4">
+                                <div className="space-y-4">
+                                  <h4 className={cn("text-xl md:text-2xl font-black tracking-tighter", isDarkMode ? "text-white" : "text-black")}>
+                                    Histórico de Atividades
+                                  </h4>
+
+                                  {/* Metric Capsule Selector */}
+                                  <div className={cn("flex items-center gap-1.5 p-1.5 rounded-[20px] w-fit", isDarkMode ? "bg-black/60 border border-white/5" : "bg-gray-100/80 border border-black/5")}>
+                                    {(['eventos', 'cultos', 'visitas'] as const).map(m => {
+                                      const isActive = activeMetric === m;
+                                      let activeColorClass = "";
+                                      if (isActive) {
+                                        if (m === 'eventos') activeColorClass = "bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] text-white shadow-lg shadow-[#7300FF]/25";
+                                        else if (m === 'cultos') activeColorClass = isDarkMode ? "bg-white text-black shadow-lg shadow-white/10" : "bg-gray-800 text-white shadow-lg";
+                                        else activeColorClass = "bg-gradient-to-r from-[#FF007F] to-[#FF5E97] text-white shadow-lg shadow-[#FF007F]/25";
+                                      }
+                                      return (
+                                        <button
+                                          key={m}
+                                          onClick={() => {
+                                            setActiveMetric(m);
+                                            setHoveredPointIdx(null); // Reset tooltip when metric changes
+                                          }}
+                                          className={cn(
+                                            "px-4 py-2 rounded-[16px] text-[10px] font-black uppercase tracking-wider transition-all duration-300 flex items-center gap-1.5",
+                                            isActive
+                                              ? activeColorClass
+                                              : isDarkMode ? "text-gray-500 hover:text-gray-300" : "text-gray-400 hover:text-gray-600"
+                                          )}
+                                        >
+                                          <div className={cn("w-1.5 h-1.5 rounded-full",
+                                            isActive
+                                              ? "bg-current"
+                                              : m === 'eventos' ? "bg-[#BF76FF]" : m === 'cultos' ? (isDarkMode ? "bg-white" : "bg-gray-800") : "bg-[#FF007F]"
+                                          )} />
+                                          {m === 'eventos' ? 'Eventos' : m === 'cultos' ? 'Cultos' : 'Visitas'}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                {/* Time Filter */}
+                                <div className="self-end xl:self-start">
+                                  <div className={cn("flex items-center gap-1 p-1 rounded-[16px] border w-fit", isDarkMode ? "bg-black border-white/10" : "bg-gray-100 border-black/10")}>
+                                    {(['week', 'month', 'year', 'all'] as const).map(t => (
+                                      <button
+                                        key={t}
+                                        onClick={() => {
+                                          setChartTimeFilter(t);
+                                          setHoveredPointIdx(null);
+                                        }}
+                                        className={cn(
+                                          "px-4 py-1.5 rounded-[12px] text-xs font-bold transition-all duration-300",
+                                          chartTimeFilter === t
+                                            ? (isDarkMode ? "bg-white/10 text-white" : "bg-white shadow text-black")
+                                            : (isDarkMode ? "text-gray-500 hover:text-white" : "text-gray-500 hover:text-black")
+                                        )}
+                                      >
+                                        {t === 'week' ? '7 dias' : t === 'month' ? '1 Mês' : t === 'year' ? '1 Ano' : 'Tudo'}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="w-full overflow-x-auto scrollbar-hide -mx-6 px-6 md:mx-0 md:px-0 relative">
+                                <div className="min-w-[600px] w-full relative">
+                                  <svg
+                                    viewBox={`0 0 ${width} ${height}`}
+                                    className="w-full h-auto drop-shadow-xl overflow-visible"
+                                    onMouseLeave={() => setHoveredPointIdx(null)}
+                                  >
+                                    <defs>
+                                      <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor={metricColor} stopOpacity="0.25" />
+                                        <stop offset="100%" stopColor={metricColor} stopOpacity="0.0" />
+                                      </linearGradient>
+                                    </defs>
+
+                                    {/* Y-axis grid & labels */}
+                                    {[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((ratio, idx) => {
+                                      const yVal = height - paddingY - ratio * (height - 2 * paddingY);
+                                      const labelVal = Math.round(ratio * maxValueLine);
+                                      return (
+                                        <g key={`y-axis-${idx}`}>
+                                          <line x1="45" y1={yVal} x2={width - 20} y2={yVal} stroke={isDarkMode ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)"} strokeWidth="1" strokeDasharray="4 4" />
+                                          <text x="35" y={yVal + 4} textAnchor="end" className={cn("text-[10px] font-bold", isDarkMode ? "fill-gray-500" : "fill-gray-400")}>{labelVal}</text>
+                                        </g>
+                                      );
+                                    })}
+
+                                    {/* Gradient Area under the line */}
+                                    {areaD && (
+                                      <path d={areaD} fill="url(#chartGradient)" className="transition-all duration-500" />
+                                    )}
+
+                                    {/* Glowing Curved Line Path */}
+                                    {activeLine.d && (
+                                      <path
+                                        d={activeLine.d}
+                                        fill="none"
+                                        stroke={metricColor}
+                                        strokeWidth="4.5"
+                                        strokeLinecap="round"
+                                        className="transition-all duration-500"
+                                      />
+                                    )}
+
+                                    {/* Dashed vertical indicator line on hover */}
+                                    {hoveredPointIdx !== null && pts[hoveredPointIdx] && (
+                                      <line
+                                        x1={pts[hoveredPointIdx].x}
+                                        y1={paddingY}
+                                        x2={pts[hoveredPointIdx].x}
+                                        y2={height - paddingY}
+                                        stroke={metricColor}
+                                        strokeWidth="1.5"
+                                        strokeDasharray="4 4"
+                                        className="animate-in fade-in duration-200"
+                                      />
+                                    )}
+
+                                    {/* Base dots along the line */}
+                                    {pts.map((pt, i) => (
+                                      <circle
+                                        key={`dot-${i}`}
+                                        cx={pt.x}
+                                        cy={pt.y}
+                                        r="3.5"
+                                        fill={metricColor}
+                                        className="transition-all duration-300 opacity-60"
+                                      />
+                                    ))}
+
+                                    {/* Glowing active dot on hover */}
+                                    {hoveredPointIdx !== null && pts[hoveredPointIdx] && (
+                                      <g className="animate-in fade-in zoom-in-75 duration-200">
+                                        <circle
+                                          cx={pts[hoveredPointIdx].x}
+                                          cy={pts[hoveredPointIdx].y}
+                                          r="10"
+                                          fill={metricColor}
+                                          fillOpacity="0.25"
+                                        />
+                                        <circle
+                                          cx={pts[hoveredPointIdx].x}
+                                          cy={pts[hoveredPointIdx].y}
+                                          r="5"
+                                          fill="#FFFFFF"
+                                          stroke={metricColor}
+                                          strokeWidth="3.5"
+                                        />
+                                      </g>
+                                    )}
+
+                                    {/* X-axis Labels */}
+                                    {buckets.map((b, i) => {
+                                      const pt = pts[i];
+                                      if (!pt) return null;
+                                      return (
+                                        <g key={`x-axis-label-${i}`}>
+                                          <text x={pt.x} y={height - 10} textAnchor="middle" className={cn("text-[10px] font-bold uppercase tracking-widest", isDarkMode ? "fill-gray-400" : "fill-gray-500")}>
+                                            {b.label}
+                                          </text>
+                                        </g>
+                                      );
+                                    })}
+
+                                    {/* Interactive Hover Areas */}
+                                    {pts.map((pt, i) => {
+                                      const cellWidth = (width - 2 * paddingX) / Math.max(1, buckets.length - 1);
+                                      const hoverX = pt.x - cellWidth / 2;
+                                      return (
+                                        <rect
+                                          key={`hover-area-${i}`}
+                                          x={hoverX}
+                                          y={0}
+                                          width={cellWidth}
+                                          height={height}
+                                          fill="transparent"
+                                          className="cursor-crosshair"
+                                          onMouseEnter={() => setHoveredPointIdx(i)}
+                                        />
+                                      );
+                                    })}
+                                  </svg>
+
+                                  {/* Absolute Glassmorphic Tooltip */}
+                                  {hoveredPointIdx !== null && pts[hoveredPointIdx] && (() => {
+                                    const pt = pts[hoveredPointIdx];
+                                    const tooltipLabel = getTooltipLabel(pt.bucket);
+                                    const isLeftOfCenter = pt.x < width / 2;
+                                    const bucketEventsList = pt.bucket?.eventsList || [];
+                                    const filteredEvents = bucketEventsList.filter((evt: any) => {
+                                      const t = evt.typeEvent || 'evento';
+                                      if (activeMetric === 'eventos') return t === 'evento';
+                                      if (activeMetric === 'cultos') return t === 'culto';
+                                      if (activeMetric === 'visitas') return t === 'visita';
+                                      return false;
+                                    });
+
+                                    return (
+                                      <div
+                                        style={{
+                                          position: 'absolute',
+                                          left: `${(pt.x / width) * 100}%`,
+                                          top: `${(pt.y / height) * 100 - 15}%`,
+                                          transform: `translate(${isLeftOfCenter ? '20px' : '-115%'}, -50%)`,
+                                          pointerEvents: 'none'
+                                        }}
+                                        className={cn(
+                                          "z-30 p-4 rounded-2xl border backdrop-blur-xl shadow-2xl min-w-[180px] max-w-[260px] animate-in fade-in slide-in-from-left-2 duration-300",
+                                          isDarkMode
+                                            ? "bg-black/85 border-[#BF76FF]/20 text-white"
+                                            : "bg-white/90 border-[#BF76FF]/10 text-black shadow-black/10"
+                                        )}
+                                      >
+                                        <p className="text-[9px] font-black uppercase tracking-wider text-gray-400 mb-1">
+                                          {tooltipLabel}
+                                        </p>
+                                        <div className="flex items-center gap-2 mt-1.5">
+                                          <div className="w-2 h-2 rounded-full" style={{ backgroundColor: metricColor }} />
+                                          <p className="text-xs font-black uppercase tracking-wide">
+                                            {activeMetric === 'eventos' ? 'Eventos' : activeMetric === 'cultos' ? 'Cultos' : 'Visitas'}:
+                                          </p>
+                                          <p className="text-sm font-black" style={{ color: isDarkMode ? '#FFFFFF' : '#000000' }}>
+                                            {pt.value}
+                                          </p>
+                                        </div>
+
+                                        {filteredEvents.length > 0 && (
+                                          <div className={cn(
+                                            "mt-3 pt-2.5 border-t text-[10px] space-y-1.5",
+                                            isDarkMode ? "border-white/10" : "border-black/5"
+                                          )}>
+                                            <p className="font-extrabold uppercase tracking-widest text-[8px] text-[#BF76FF] mb-1">
+                                              Atividades no dia:
+                                            </p>
+                                            <div className="space-y-1 max-h-[120px] overflow-y-auto scrollbar-hide">
+                                              {filteredEvents.slice(0, 5).map((evt: any, idx: number) => {
+                                                let timeStr = "";
+                                                if (evt.date) {
+                                                  const d = parseFlexibleDate(evt.date);
+                                                  if (d && !isNaN(d.getTime())) {
+                                                    timeStr = ` (${format(d, "HH:mm")})`;
+                                                  }
+                                                }
+                                                return (
+                                                  <div key={idx} className="flex items-start gap-1">
+                                                    <span className="text-[#BF76FF] font-black shrink-0">•</span>
+                                                    <span className={cn("font-bold leading-tight", isDarkMode ? "text-gray-300" : "text-gray-700")} title={evt.title}>
+                                                      {evt.title}{timeStr}
+                                                    </span>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                            {filteredEvents.length > 5 && (
+                                              <p className="text-gray-500 font-black pl-2 text-[8px] uppercase tracking-wider">
+                                                + {filteredEvents.length - 5} mais
+                                              </p>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* ROLES DONUT CHART */}
+                            <div className={cn("p-6 md:p-8 rounded-[32px] border transition-all flex flex-col", isDarkMode ? "bg-[#111] border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                              <h4 className={cn("text-xl md:text-2xl font-black tracking-tighter mb-8", isDarkMode ? "text-white" : "text-black")}>
+                                Cargos no Sistema
+                              </h4>
+
+                              <div className="flex flex-col md:flex-row xl:flex-col items-center gap-8 flex-1">
+                                <div className="relative w-48 h-48 md:w-56 md:h-56 shrink-0 group/chart">
+                                  <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90 drop-shadow-2xl overflow-visible">
+                                    {pieSlices.map((slice, i) => (
+                                      <circle
+                                        key={i}
+                                        cx="50" cy="50" r={radius}
+                                        fill="transparent"
+                                        stroke={slice.color}
+                                        strokeWidth="16"
+                                        strokeDasharray={`${slice.strokeLen} ${circumference}`}
+                                        strokeDashoffset={slice.offset}
+                                        className="transition-all duration-300 hover:stroke-[22px] cursor-pointer opacity-90 hover:opacity-100"
+                                      >
+                                        <title>{slice.label}: {slice.value} membros</title>
+                                      </circle>
+                                    ))}
+                                  </svg>
+                                  {/* Center text */}
+                                  <div className={cn("absolute inset-[25%] rounded-full flex flex-col items-center justify-center pointer-events-none bg-transparent")}>
+                                    <div className={cn("text-2xl font-black leading-none", isDarkMode ? "text-white" : "text-black")}>{roleData.length === 0 ? 0 : totalRoles}</div>
+                                    <div className="text-[8px] font-bold text-gray-500 uppercase tracking-widest mt-1">Cargos</div>
+                                  </div>
+                                </div>
+
+                                <div className="flex-1 w-full max-h-56 overflow-y-auto scrollbar-hide flex flex-col gap-1.5">
+                                  {roleData.length === 0 && (
+                                    <p className="text-xs font-bold text-gray-500 text-center">Nenhum cargo ativo.</p>
+                                  )}
+                                  {roleData.map((item, idx) => (
+                                    <div key={idx} className={cn("flex items-center justify-between p-2.5 rounded-xl border border-transparent transition-colors", isDarkMode ? "hover:bg-white/5" : "hover:bg-black/5")}>
+                                      <div className="flex items-center gap-3 overflow-hidden">
+                                        <div className="w-3 h-3 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: item.color }} />
+                                        <span className={cn("text-[10px] font-bold uppercase truncate", isDarkMode ? "text-gray-300" : "text-gray-600")} title={item.label}>{item.label}</span>
+                                      </div>
+                                      <span className={cn("text-xs font-black", isDarkMode ? "text-white" : "text-black")}>{item.value}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Profile Completion Progress Card */}
+                  {(() => {
+                    if (!profile) return null;
+
+                    const isApproved = profile.status === "approved" || profile.status === "active" || isMasterAdmin;
+                    if (!isApproved) return null;
+
+                    const steps = [
+                      {
+                        id: 'photoURL',
+                        label: 'Foto de Perfil',
+                        completed: !!profile.photoURL,
+                        desc: 'Envie uma foto de perfil clara para identificação.'
+                      },
+                      {
+                        id: 'instagram',
+                        label: 'Instagram',
+                        completed: !!profile.instagram,
+                        desc: 'Insira o seu @ do Instagram para nos conectarmos.'
+                      },
+                      {
+                        id: 'churchSkills',
+                        label: 'Proficiência Ministerial',
+                        completed: !!profile.churchSkills,
+                        desc: 'Selecione o que você faz de melhor na igreja.'
+                      },
+                      {
+                        id: 'bio',
+                        label: 'Biografia',
+                        completed: !!(profile.bio !== undefined ? profile.bio : profile.additionalInfo),
+                        desc: 'Fale brevemente sobre você e sua jornada de fé.'
+                      },
+                      {
+                        id: 'professionalArea',
+                        label: 'Área Profissional',
+                        completed: !!profile.professionalArea,
+                        desc: 'Informe sua profissão para a aba de serviços da igreja.'
+                      }
+                    ];
+
+                    const completedCount = steps.filter(s => s.completed).length;
+                    const percentage = Math.round((completedCount / steps.length) * 100);
+
+                    if (percentage === 100) return null;
+
+                    return (
+                      <div className="space-y-6 md:space-y-8 mt-8 animate-in fade-in slide-in-from-top-6 duration-700">
+                        <div className="flex items-center justify-between">
+                          <h4 className={cn("text-xl md:text-2xl font-black tracking-tighter transition-colors flex items-center gap-2", isDarkMode ? "text-white" : "text-black")}>
+                            <UserCheck className="w-6 h-6 text-[#BF76FF] animate-pulse" />
+                            Progresso do Perfil
+                          </h4>
+                        </div>
+
+                        <div className={cn(
+                          "border rounded-[32px] p-6 md:p-8 relative overflow-hidden transition-all duration-300 shadow-2xl group",
+                          isDarkMode
+                            ? "bg-gradient-to-br from-[#BF76FF]/10 via-[#1C1C1C] to-black border-white/5"
+                            : "bg-gradient-to-br from-[#BF76FF]/5 via-white to-gray-50 border-black/5"
+                        )}>
+                          {/* Premium Glowing Aura Background Effect */}
+                          <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full bg-[#BF76FF]/20 blur-3xl group-hover:scale-125 transition-transform duration-700 pointer-events-none" />
+
+                          <div className="relative z-10 flex flex-col md:flex-row gap-6 md:gap-10 items-center justify-between">
+                            <div className="flex-1 w-full space-y-4">
+                              <div>
+                                <h5 className={cn("text-lg font-black uppercase tracking-tight", isDarkMode ? "text-white" : "text-black")}>
+                                  Complete seu Cadastro!
+                                </h5>
+                                <p className={cn("text-xs font-semibold mt-1", isDarkMode ? "text-gray-400" : "text-gray-500")}>
+                                  Falta pouco para o seu perfil ficar 100% visível na fototeca, área de membros e serviços.
+                                </p>
+                              </div>
+
+                              {/* Progress bar container */}
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-gray-500">
+                                  <span>Etapas Concluídas</span>
+                                  <span className="text-[#BF76FF] font-black text-sm">{completedCount} de {steps.length} ({percentage}%)</span>
+                                </div>
+                                <div className={cn("w-full h-3 rounded-full overflow-hidden relative", isDarkMode ? "bg-white/5" : "bg-black/5")}>
+                                  <div
+                                    className="h-full rounded-full bg-gradient-to-r from-[#BF76FF] to-[#7300FF] transition-all duration-1000 ease-out relative"
+                                    style={{ width: `${percentage}%` }}
+                                  >
+                                    <div className="absolute inset-0 bg-white/20 animate-pulse" />
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="shrink-0 w-full md:w-auto">
+                              <Button
+                                onClick={handleCompleteProfileAll}
+                                className="w-full md:w-auto bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] hover:from-[#6200D9] hover:to-[#B565EC] text-white rounded-2xl h-14 px-8 font-black uppercase tracking-widest text-xs shadow-lg shadow-[#BF76FF]/20 hover:shadow-[#BF76FF]/45 transition-all duration-300 scale-100 hover:scale-[1.03]"
+                              >
+                                <Edit className="w-4 h-4 mr-2" /> Completar Perfil
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className={cn("h-[1px] w-full my-6", isDarkMode ? "bg-white/5" : "bg-black/5")} />
+
+                          {/* List of Steps */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {steps.map((step) => {
+                              return (
+                                <div
+                                  key={step.id}
+                                  onClick={() => handleFocusProfileField(step.id)}
+                                  className={cn(
+                                    "p-4 rounded-2xl border transition-all duration-300 flex items-start gap-3 cursor-pointer select-none",
+                                    step.completed
+                                      ? (isDarkMode ? "bg-green-500/5 border-green-500/10 opacity-60" : "bg-green-500/[0.02] border-green-500/10 opacity-70")
+                                      : (isDarkMode ? "bg-white/[0.02] border-white/5 hover:border-[#BF76FF]/30 hover:bg-white/[0.04]" : "bg-white border-black/5 shadow-sm hover:border-[#BF76FF]/30 hover:shadow-md")
+                                  )}
+                                >
+                                  <div className="mt-0.5 shrink-0">
+                                    {step.completed ? (
+                                      <div className="w-5 h-5 rounded-full bg-green-500/20 border border-green-500/30 flex items-center justify-center text-green-500">
+                                        <Check className="w-3.5 h-3.5" />
+                                      </div>
+                                    ) : (
+                                      <div className="w-5 h-5 rounded-full bg-gray-500/10 border border-gray-500/20 flex items-center justify-center text-gray-500">
+                                        <div className="w-1.5 h-1.5 rounded-full bg-[#BF76FF] animate-pulse" />
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <h6 className={cn("text-xs font-black uppercase tracking-tight", step.completed ? (isDarkMode ? "text-green-500" : "text-green-600") : (isDarkMode ? "text-white" : "text-black"))}>
+                                      {step.label}
+                                    </h6>
+                                    <p className={cn("text-[10px] font-semibold mt-0.5 leading-snug", isDarkMode ? "text-gray-500" : "text-gray-400")}>
+                                      {step.desc}
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Section: Próximos Eventos */}
+                  <div className="space-y-6 md:space-y-8 mt-8">
+                    <div className="flex items-center justify-between">
+                      <h4 className={cn("text-xl md:text-2xl font-black tracking-tighter transition-colors", isDarkMode ? "text-white" : "text-black")}>Agenda Geral</h4>
+                    </div>
+
+                    <div className={cn("border rounded-[32px] p-6 md:p-12 transition-colors", isDarkMode ? "bg-[#1C1C1C] border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                      <UpcomingEvents
+                        agenda={mergedAgenda}
+                        isDark={isDarkMode}
+                        isAdmin={isAdminOrDev}
+                        onView={(item) => {
+                          setSelectedItem(item);
+                          setFormData(item);
+                          setActiveTab(item.type === 'post' ? 'eventos' : 'agenda');
+                          setIsReadOnly(true);
+                          setIsEditing(true);
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Section: Aniversariantes da Semana */}
+                  <div className="space-y-6 md:space-y-8 mt-8">
+                    <div className="flex items-center justify-between">
+                      <h4 className={cn("text-xl md:text-2xl font-black tracking-tighter transition-colors flex items-center gap-2", isDarkMode ? "text-white" : "text-black")}>
+                        <PartyPopper className="w-6 h-6 text-[#BF76FF]" />
+                        Aniversariantes
+                      </h4>
+                    </div>
+
+                    <div className={cn("border rounded-[32px] p-6 transition-colors", isDarkMode ? "bg-[#1C1C1C] border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                      {(() => {
+                        const now = new Date();
+                        const start = startOfWeek(now, { weekStartsOn: 0 }); // Sunday
+                        start.setHours(0, 0, 0, 0);
+                        const end = endOfWeek(now, { weekStartsOn: 0 }); // Saturday
+                        end.setHours(23, 59, 59, 999);
+
+                        const weekBirthdays = members.filter(m => {
+                          if (!m.birthDate || m.status === 'pending' || m.status === 'visitor_session') return false;
+                          if (m.role === 'Administradores') return false;
+                          try {
+                            const birth = parseISO(m.birthDate + "T12:00:00");
+                            const currentBirthday = new Date(now.getFullYear(), birth.getMonth(), birth.getDate());
+                            return currentBirthday >= start && currentBirthday <= end;
+                          } catch (e) { return false; }
+                        }).sort((a, b) => {
+                          const dateA = new Date(now.getFullYear(), parseISO(a.birthDate + "T12:00:00").getMonth(), parseISO(a.birthDate + "T12:00:00").getDate());
+                          const dateB = new Date(now.getFullYear(), parseISO(b.birthDate + "T12:00:00").getMonth(), parseISO(b.birthDate + "T12:00:00").getDate());
+                          return dateA.getTime() - dateB.getTime();
+                        });
+
+                        if (weekBirthdays.length === 0) {
+                          return (
+                            <div className="text-center py-8 text-gray-500 text-sm">
+                              Nenhum aniversariante nesta semana.
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="space-y-4">
+                            {weekBirthdays.map(m => {
+                              const isToday = (() => {
+                                if (!m.birthDate) return false;
+                                const birth = parseISO(m.birthDate + "T12:00:00");
+                                return birth.getDate() === now.getDate() && birth.getMonth() === now.getMonth();
+                              })();
+                              return (
+                                <div key={m.id} className={cn("flex items-center gap-4 p-3 rounded-2xl transition-colors cursor-pointer", isDarkMode ? "hover:bg-white/5" : "hover:bg-black/5")} onClick={() => { setActiveTab("membros"); setViewingMember(m); if (window.innerWidth < 1280) setRightSidebarView("hidden"); }}>
+                                  <div className="relative">
+                                    {isToday && (
+                                      <div className="absolute -top-3 -right-2 z-10 drop-shadow-md transform rotate-[15deg]">
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="mr-4 ml-1">
+                                          <path d="M12 2L4 18H20L12 2Z" fill="#FFC107" />
+                                          <path d="M12 2L4 18H20L12 2Z" stroke="#FF9800" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                                          <circle cx="12" cy="2" r="2" fill="#F44336" />
+                                          <circle cx="6" cy="18" r="1.5" fill="#2196F3" />
+                                          <circle cx="10" cy="18" r="1.5" fill="#4CAF50" />
+                                          <circle cx="14" cy="18" r="1.5" fill="#E91E63" />
+                                          <circle cx="18" cy="18" r="1.5" fill="#9C27B0" />
+                                        </svg>
+                                      </div>
+                                    )}
+                                    <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#BF76FF] to-[#7300FF] p-[2px]">
+                                      <div className={cn("w-full h-full rounded-full overflow-hidden flex items-center justify-center", isDarkMode ? "bg-black" : "bg-white")}>
+                                        {m.photoURL ? (
+                                          <img src={m.photoURL} alt={m.name} className="w-full h-full object-cover" />
+                                        ) : (
+                                          <User className={cn("w-6 h-6", isDarkMode ? "text-gray-400" : "text-gray-300")} />
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <p className={cn("font-bold text-sm truncate", isDarkMode ? "text-white" : "text-black")}>{m.name}</p>
+                                    <p className="text-xs text-[#BF76FF] font-medium">
+                                      {isToday ? "É hoje! 🎉" : format(parseISO(m.birthDate + "T12:00:00"), "dd 'de' MMMM", { locale: ptBR })}
+                                    </p>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Event Feedbacks Section */}
+                  <Suspense fallback={<ViewLoader />}>
+                    <EventFeedbacksAdmin isDark={isDarkMode} />
+                  </Suspense>
+                </div>
+              ) : activeTab === "agenda-direcao" ? (
+                <div className="p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
+                    <h2 className={cn("text-3xl font-black transition-colors uppercase tracking-tighter", isDarkMode ? "text-white" : "text-black")}>Agenda da Direção</h2>
+                  </div>
+                  <CalendarView
+                    agenda={agendaDirecao.map(a => ({ ...a, type: 'agenda-direcao' }))}
+                    isDark={isDarkMode}
+                    canEdit={canEdit}
+                    canDelete={canDelete}
+                    canNotify={canNotifyOrganizer}
+                    onNotifyOrganizer={handleNotifyOrganizer}
+                    canImportExisting={canViewTab('agenda-direcao')}
+                    onImportExisting={() => setIsImportEventDialogOpen(true)}
+                    modalTitle="Novo Compromisso"
+                    emptyMessage="Não tem compromisso agendados para hoje."
+                    newEventButtonLabel="Novo Compromisso"
+                    deleteButtonLabel="Remover da Agenda"
+                    onNewEvent={(date) => {
+                      setSelectedItem(null);
+                      setFormData({
+                        date: format(date, "yyyy-MM-dd"),
+                        inviteChurch: false,
+                        invitedMembers: [],
+                        organization: profile?.name || user?.displayName || "",
+                        organizerId: profile?.id || user?.uid || null
+                      });
+                      setIsReadOnly(false);
+                      setIsEditing(true);
+                    }}
+                    onViewEvent={(item) => {
+                      setSelectedItem(item);
+                      setFormData(item);
+                      setIsReadOnly(true);
+                      setIsEditing(true);
+                    }}
+                    onEditEvent={(item) => {
+                      setSelectedItem(item);
+                      setFormData(item);
+                      setIsReadOnly(false);
+                      setIsEditing(true);
+                    }}
+                    onDeleteEvent={(item) => {
+                      handleDelete(item, "agenda-direcao");
+                    }}
+                    agendaType="direcao"
+                  />
+                </div>
+              ) : (activeTab === "chat" || activeTab === "conversas") ? (
+                <div className="flex-1 h-full min-h-0 p-4 md:p-6 animate-in fade-in duration-300 overflow-hidden flex flex-col">
+                  <Suspense fallback={<ViewLoader />}>
+                    <ChatInboxView
+                      isDark={isDarkMode}
+                      profile={profile}
+                      members={members}
+                      activeChats={combinedChats}
+                      chatMessages={chatMessages}
+                      activeChatUser={activeChatUser}
+                      setActiveChatUser={setActiveChatUser}
+                      activeChatId={activeChatId}
+                      setActiveChatId={setActiveChatId}
+                      setChatMessages={setChatMessages}
+                    />
+                  </Suspense>
+                </div>
+              ) : activeTab === "config" ? (
+                <div className="p-4 md:p-8 w-full space-y-8 animate-in fade-in duration-500">
+                  {/* Cabeçalho */}
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div>
+                      <h4 className={cn("text-3xl font-black uppercase tracking-tighter transition-colors", isDarkMode ? "text-white" : "text-black")}>Configurações do Site</h4>
+                      <p className="text-xs text-gray-500 font-bold uppercase tracking-widest mt-1">Gerencie as preferências globais do portal</p>
+                    </div>
+                  </div>
+
+                  {/* Vertical Column Stack */}
+                  <div className="flex flex-col gap-8 w-full mt-10">
+
+                    {/* 1. MODO DE MANUTENÇÃO (Modo de Manutenção no topo) */}
+                    <div className={cn("p-8 rounded-[40px] border transition-all relative overflow-hidden", isDarkMode ? "bg-red-500/5 border-red-500/20" : "bg-red-50 border-red-500/10 shadow-xl")}>
+                      <div className="absolute right-0 top-0 w-32 h-32 bg-red-500/10 blur-[80px] rounded-full -mr-16 -mt-16" />
+                      <div className="flex flex-col sm:flex-row items-center justify-between gap-6 relative z-10">
+                        <div className="flex items-center gap-4 text-center sm:text-left">
+                          <div className="w-14 h-14 rounded-2xl bg-red-500/20 flex items-center justify-center text-red-500">
+                            <ShieldCheck className="w-8 h-8" />
+                          </div>
+                          <div>
+                            <h5 className="text-xl font-black text-red-500 uppercase tracking-tighter">Modo de Manutenção</h5>
+                            <p className="text-xs text-gray-500 max-w-md">Ao ativar, apenas administradores poderão acessar o site. Usuários comuns verão uma tela de manutenção.</p>
+                          </div>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="sr-only peer"
+                            checked={localSettings.maintenanceMode ?? settings.maintenanceMode ?? false}
+                            onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, maintenanceMode: e.target.checked }))}
+                          />
+                          <div className="w-16 h-8 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-red-500 shadow-lg shadow-red-500/20"></div>
+                        </label>
+                      </div>
+                      {(localSettings.maintenanceMode ?? settings.maintenanceMode ?? false) && (
+                        <div className="mt-6 relative z-10 animate-in fade-in duration-300">
+                          <label className={cn("block text-xs font-bold uppercase tracking-widest mb-2", isDarkMode ? "text-red-400" : "text-red-500")}>Mensagem de Manutenção</label>
+                          <Textarea
+                            className={cn("w-full rounded-2xl min-h-[100px] border-red-500/20 focus-visible:ring-red-500", isDarkMode ? "bg-black/20 text-white placeholder:text-gray-600" : "bg-white text-black")}
+                            placeholder="Estamos aumentando a segurança do nosso site e voltaremos em breve..."
+                            value={localSettings.maintenanceMessage ?? settings.maintenanceMessage ?? ""}
+                            onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, maintenanceMessage: e.target.value }))}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 2. BANNERS ROTATIVOS (Logo abaixo da manutenção) */}
+                    <div className={cn("p-8 rounded-[40px] border transition-all hover:shadow-2xl hover:shadow-[#BF76FF]/5 group", isDarkMode ? "bg-white/5 border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                      <div className="flex items-center gap-4 mb-8">
+                        <div className="w-14 h-14 rounded-2xl bg-[#BF76FF]/10 flex items-center justify-center text-[#BF76FF] transition-transform group-hover:scale-110">
+                          <ImageIcon className="w-8 h-8" />
+                        </div>
+                        <div>
+                          <h5 className={cn("text-xl font-black uppercase tracking-tighter transition-colors", isDarkMode ? "text-white" : "text-black")}>Banners Rotativos</h5>
+                          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Grade de 3 Banners (Home)</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-6">
+                        {[1, 2, 3].map(i => (
+                          <div key={`banner-config-${i}`} className={cn("p-6 md:p-8 rounded-[28px] border space-y-6", isDarkMode ? "bg-black/20 border-white/5" : "bg-gray-50 border-black/5")}>
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-[10px] font-black uppercase text-[#BF76FF]">Banner 0{i}</span>
+                              {localSettings[`homeBannerImage${i === 1 ? '' : i}`] && (
+                                <div className="w-12 h-8 rounded-md overflow-hidden border border-white/10">
+                                  <img src={localSettings[`homeBannerImage${i === 1 ? '' : i}`]} className="w-full h-full object-cover" />
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Option to upload image or paste external URL */}
+                            <div className="space-y-4">
+                              <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Imagem do Banner</label>
+                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-end">
+                                <div className="space-y-2">
+                                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Opção A: Upload do PC</span>
+                                  <UploadImages
+                                    maxFiles={1}
+                                    multiple={false}
+                                    folder="site/banners"
+                                    value={localSettings[`homeBannerImage${i === 1 ? '' : i}`] ?? settings[`homeBannerImage${i === 1 ? '' : i}`] ?? ""}
+                                    onUploadComplete={(images) => setLocalSettings((prev: any) => ({ ...prev, [`homeBannerImage${i === 1 ? '' : i}`]: images[0]?.secure_url || "" }))}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Opção B: URL Externa da Imagem</span>
+                                  <Input
+                                    className={cn("h-11 rounded-xl border-none text-xs transition-all", isDarkMode ? "bg-cinza-input text-white" : "bg-white text-black")}
+                                    placeholder="https://..."
+                                    value={localSettings[`homeBannerImage${i === 1 ? '' : i}`] ?? settings[`homeBannerImage${i === 1 ? '' : i}`] ?? ""}
+                                    onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, [`homeBannerImage${i === 1 ? '' : i}`]: e.target.value }))}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-gray-500 tracking-widest ml-1">Link de Destino</label>
+                                <Input
+                                  className={cn("h-11 rounded-xl border-none text-xs transition-all", isDarkMode ? "bg-cinza-input text-white" : "bg-white text-black")}
+                                  placeholder="https://..."
+                                  value={localSettings[`homeBannerLink${i === 1 ? '' : i}`] ?? settings[`homeBannerLink${i === 1 ? '' : i}`] ?? ""}
+                                  onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, [`homeBannerLink${i === 1 ? '' : i}`]: e.target.value }))}
+                                />
+                              </div>
+                              <div className={cn("p-3 rounded-xl border flex items-center justify-between transition-colors", isDarkMode ? "bg-black/20 border-white/5" : "bg-gray-50 border-black/5")}>
+                                <div>
+                                  <p className="text-[9px] font-black uppercase tracking-widest text-gray-400">Abrir em nova guia?</p>
+                                  <p className="text-[8px] text-gray-500">Adiciona target="_blank"</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    className="sr-only peer"
+                                    checked={localSettings[`homeBannerBlank${i === 1 ? '' : i}`] ?? settings[`homeBannerBlank${i === 1 ? '' : i}`] ?? false}
+                                    onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, [`homeBannerBlank${i === 1 ? '' : i}`]: e.target.checked }))}
+                                  />
+                                  <div className="w-10 h-5 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#BF76FF]"></div>
+                                </label>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* CONFIGURAÇÃO DO ASSISTENTE VIRTUAL */}
+                    <div className={cn("p-8 rounded-[40px] border transition-all hover:shadow-2xl hover:shadow-[#BF76FF]/5 group", isDarkMode ? "bg-white/5 border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-8">
+                        <div className="flex items-center gap-4">
+                          <div className="w-14 h-14 rounded-2xl bg-[#BF76FF]/10 flex items-center justify-center text-[#BF76FF] transition-transform group-hover:scale-110">
+                            <Bot className="w-8 h-8" />
+                          </div>
+                          <div>
+                            <h5 className={cn("text-xl font-black uppercase tracking-tighter transition-colors", isDarkMode ? "text-white" : "text-black")}>Assistente Virtual</h5>
+                            <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Controle o bot de suporte da plataforma</p>
+                          </div>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                          <input
+                            type="checkbox"
+                            className="sr-only peer"
+                            checked={localSettings.botEnabled ?? settings.botEnabled ?? true}
+                            onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botEnabled: e.target.checked }))}
+                          />
+                          <div className="w-16 h-8 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-[#BF76FF] shadow-lg shadow-[#BF76FF]/20"></div>
+                        </label>
+                      </div>
+
+                      <div className="space-y-6">
+                        <div className="space-y-8">
+                          <div className="space-y-2">
+                            <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Nome do Assistente</label>
+                            <Input
+                              className={cn("w-full md:w-1/2 h-12 px-4 rounded-xl border-none text-sm font-bold transition-all", isDarkMode ? "bg-cinza-input text-white" : "bg-gray-100 text-black")}
+                              placeholder="Ex: Assistente da IEMP"
+                              value={localSettings.botName ?? settings.botName ?? "Assistente da IEMP"}
+                              onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botName: e.target.value }))}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            {/* Avatar Normal */}
+                            <div className="space-y-4 p-5 rounded-3xl border border-white/5 bg-white/5">
+                              <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Avatar Padrão (Imagem do Chat)</label>
+                              <div className="space-y-4">
+                                <div className="space-y-2">
+                                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Opção A: Upload do PC</span>
+                                  <UploadImages
+                                    maxFiles={1}
+                                    multiple={false}
+                                    folder="site/bot"
+                                    value={localSettings.botImage ?? settings.botImage ?? ""}
+                                    onUploadComplete={(images) => setLocalSettings((prev: any) => ({ ...prev, botImage: images[0]?.secure_url || "" }))}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Opção B: URL Externa</span>
+                                  <Input
+                                    className={cn("h-11 rounded-xl border-none text-xs transition-all", isDarkMode ? "bg-cinza-input text-white" : "bg-white text-black")}
+                                    placeholder="https://..."
+                                    value={localSettings.botImage ?? settings.botImage ?? ""}
+                                    onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botImage: e.target.value }))}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* GIF Animado */}
+                            <div className="space-y-4 p-5 rounded-3xl border border-white/5 bg-white/5">
+                              <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Avatar Animado (Balão Flutuante)</label>
+                              <div className="space-y-4">
+                                <div className="space-y-2">
+                                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Opção A: Upload do PC (GIF/Imagem)</span>
+                                  <UploadImages
+                                    maxFiles={1}
+                                    multiple={false}
+                                    folder="site/bot"
+                                    value={localSettings.botGif ?? settings.botGif ?? ""}
+                                    onUploadComplete={(images) => setLocalSettings((prev: any) => ({ ...prev, botGif: images[0]?.secure_url || "" }))}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest block mb-1">Opção B: URL Externa</span>
+                                  <Input
+                                    className={cn("h-11 rounded-xl border-none text-xs transition-all", isDarkMode ? "bg-cinza-input text-white" : "bg-white text-black")}
+                                    placeholder="https://..."
+                                    value={localSettings.botGif ?? settings.botGif ?? ""}
+                                    onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botGif: e.target.value }))}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-4">
+                          <div>
+                            <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Mensagens Flutuantes (Balão Animado)</label>
+                            <p className="text-xs text-gray-400 mb-2">Configure frases diferentes dependendo de qual tela o usuário está (uma por linha).</p>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                              <label className="text-[9px] font-bold uppercase text-gray-400 ml-1">Na tela de Login</label>
+                              <textarea
+                                className={cn("w-full h-20 p-3 rounded-xl border-none text-xs transition-all resize-none leading-relaxed", isDarkMode ? "bg-cinza-input text-white" : "bg-gray-100 text-black")}
+                                placeholder="Dúvidas ao fazer login?\nPrecisa de ajuda?"
+                                value={localSettings.botMessagesLogin ?? settings.botMessagesLogin ?? "Dúvidas ao fazer login?\nPrecisa de ajuda?"}
+                                onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botMessagesLogin: e.target.value }))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[9px] font-bold uppercase text-gray-400 ml-1">Na tela Visão Geral (Home)</label>
+                              <textarea
+                                className={cn("w-full h-20 p-3 rounded-xl border-none text-xs transition-all resize-none leading-relaxed", isDarkMode ? "bg-cinza-input text-white" : "bg-gray-100 text-black")}
+                                placeholder="Bem-vindo de volta!\nComo posso ajudar hoje?"
+                                value={localSettings.botMessagesDashboard ?? settings.botMessagesDashboard ?? "Bem-vindo de volta!\nComo posso ajudar hoje?"}
+                                onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botMessagesDashboard: e.target.value }))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[9px] font-bold uppercase text-gray-400 ml-1">Na Agenda</label>
+                              <textarea
+                                className={cn("w-full h-20 p-3 rounded-xl border-none text-xs transition-all resize-none leading-relaxed", isDarkMode ? "bg-cinza-input text-white" : "bg-gray-100 text-black")}
+                                placeholder="Dúvidas na agenda?\nQuer agendar algo?"
+                                value={localSettings.botMessagesAgenda ?? settings.botMessagesAgenda ?? "Dúvidas na agenda?\nQuer agendar algo?"}
+                                onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botMessagesAgenda: e.target.value }))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[9px] font-bold uppercase text-gray-400 ml-1">Padrão (Outras telas)</label>
+                              <textarea
+                                className={cn("w-full h-20 p-3 rounded-xl border-none text-xs transition-all resize-none leading-relaxed", isDarkMode ? "bg-cinza-input text-white" : "bg-gray-100 text-black")}
+                                placeholder="Precisa de ajuda?\nFale comigo!"
+                                value={localSettings.botMessagesDefault ?? settings.botMessagesDefault ?? "Precisa de ajuda?\nFale comigo!\nEu sou o Assistente da IEMP\nConsigo te ajudar!"}
+                                onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botMessagesDefault: e.target.value }))}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Instruções (Prompt do Gemini)</label>
+                          <p className="text-xs text-gray-400 mb-2">Defina a personalidade e as regras de resposta do bot. Para desativar a IA ou forçar atendimento humano, instrua-o a responder com "TRANSFER_HUMAN".</p>
+                          <textarea
+                            className={cn("w-full h-32 p-4 rounded-2xl border-none text-sm transition-all resize-none", isDarkMode ? "bg-cinza-input text-white" : "bg-gray-100 text-black")}
+                            placeholder='Ex: Você é o Assistente Virtual de suporte da IEMP. Seja educado e responda de forma concisa...'
+                            value={localSettings.botPrompt ?? settings.botPrompt ?? `Você é o Assistente Virtual de suporte da IEMP.\nResponda de forma concisa (1 ou 2 parágrafos). Seja educado e acolhedor.\nAjude com dúvidas do sistema.\nSe for algo fora de seu conhecimento ou complexo, responda EXATAMENTE com "TRANSFER_HUMAN".`}
+                            onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, botPrompt: e.target.value }))}
+                          />
+                        </div>
+
+                        <div className="space-y-2 mt-6 pt-6 border-t border-white/5">
+                          <label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Botão "Problemas com o site?"</label>
+                          <p className="text-xs text-gray-400 mb-2">Selecione quais cargos podem ver o botão de abrir chamado técnico no menu do assistente.</p>
+                          <div className="flex flex-wrap gap-2">
+                            {allRoles.map((role: string) => {
+                              const isSelected = (localSettings.botTicketRoles || settings.botTicketRoles || []).includes(role);
+                              return (
+                                <button
+                                  key={`bot-ticket-role-${role}`}
+                                  onClick={() => {
+                                    const current = localSettings.botTicketRoles || settings.botTicketRoles || [];
+                                    if (isSelected) {
+                                      setLocalSettings((prev: any) => ({ ...prev, botTicketRoles: current.filter((r: string) => r !== role) }));
+                                    } else {
+                                      setLocalSettings((prev: any) => ({ ...prev, botTicketRoles: [...current, role] }));
+                                    }
+                                  }}
+                                  className={cn(
+                                    "px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all border",
+                                    isSelected
+                                      ? "bg-[#BF76FF] border-[#BF76FF] text-white shadow-md shadow-[#BF76FF]/20"
+                                      : isDarkMode ? "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10" : "bg-black/5 border-black/10 text-gray-500 hover:bg-black/10"
+                                  )}
+                                >
+                                  {role}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                      </div>
+                    </div>
+
+                    {/* CONFIGURAÇÃO DE PERMISSÕES / CARGOS (Abaixo do assistente) */}
+                    <div className={cn("p-8 rounded-[40px] border transition-all hover:shadow-2xl hover:shadow-[#BF76FF]/5 group", isDarkMode ? "bg-white/5 border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                      <div className="flex items-center gap-4 mb-8">
+                        <div className="w-14 h-14 rounded-2xl bg-[#BF76FF]/10 flex items-center justify-center text-[#BF76FF] transition-transform group-hover:scale-110">
+                          <ShieldCheck className="w-8 h-8" />
+                        </div>
+                        <div>
+                          <h5 className={cn("text-xl font-black uppercase tracking-tighter transition-colors", isDarkMode ? "text-white" : "text-black")}>Configuração de Permissões</h5>
+                          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Controle de acessos por cargos</p>
+                        </div>
+                      </div>
+
+                      {/* Role Selector */}
+                      <div className="flex flex-wrap gap-2 mb-8 p-2 rounded-[24px] bg-black/5 dark:bg-white/5">
+                        {allRoles.map(role => {
+                          const isSelected = selectedPermissionRole === role;
+                          return (
+                            <button
+                              key={`role-selector-${role}`}
+                              onClick={() => setSelectedPermissionRole(role)}
+                              className={cn(
+                                "px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all",
+                                isSelected
+                                  ? "bg-[#BF76FF] text-white shadow-lg shadow-[#BF76FF]/20"
+                                  : isDarkMode ? "text-gray-500 hover:text-gray-300" : "text-gray-400 hover:text-gray-600"
+                              )}
+                            >
+                              {role}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {selectedPermissionRole ? (
+                        <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+                          <div className={cn("p-6 md:p-10 rounded-[40px] border transition-colors", isDarkMode ? "bg-[#1a1a1a] border-white/5" : "bg-gray-50 border-black/5 shadow-2xl")}>
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
+                              <div>
+                                <h5 className="text-3xl font-black text-[#BF76FF] uppercase tracking-tighter mb-2">
+                                  {selectedPermissionRole === "Administradores" ? "Administrador Master" : selectedPermissionRole}
+                                </h5>
+                                <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">Defina o que este cargo pode acessar e realizar em cada menu.</p>
+                              </div>
+                              <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#BF76FF]/5 border border-[#BF76FF]/10">
+                                <ShieldCheck className="w-5 h-5 text-[#BF76FF]" />
+                                <span className="text-[10px] font-black uppercase text-[#BF76FF] tracking-widest">Gestão de Acesso</span>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                              {menuItems.map(tab => {
+                                // Determinar valores atuais
+                                const rolePerms = settings.permissions?.[selectedPermissionRole] || {};
+                                const tabData = rolePerms.tabs?.[tab.id];
+
+                                const getVal = (action: string) => {
+                                  if (tabData && typeof tabData === 'object') return tabData[action] ?? true;
+                                  if (action === 'view') {
+                                    if (tabData === true || tabData === false) return tabData;
+                                    return canRoleViewTab(selectedPermissionRole, false, tab.id);
+                                  }
+                                  return rolePerms[action] ?? !["Membro", "Visitante"].includes(selectedPermissionRole);
+                                };
+
+                                const actions = [
+                                  { id: 'view', label: 'Ver', color: 'blue' },
+                                  { id: 'create', label: 'Criar', color: 'green' },
+                                  { id: 'edit', label: 'Editar', color: 'amber' },
+                                  { id: 'delete', label: 'Excluir', color: 'red' }
+                                ];
+
+                                return (
+                                  <div
+                                    key={`tab-perm-card-${tab.id}`}
+                                    className={cn(
+                                      "relative group p-8 rounded-[40px] border transition-all duration-500",
+                                      isDarkMode
+                                        ? "bg-[#1a1a1a] border-white/[0.03] hover:border-[#BF76FF]/30 hover:shadow-[0_0_40px_-15px_rgba(191,118,255,0.2)]"
+                                        : "bg-white border-black/[0.03] shadow-xl hover:shadow-[#BF76FF]/10"
+                                    )}
+                                  >
+                                    {/* Background Glow Effect */}
+                                    <div className="absolute inset-0 bg-gradient-to-br from-[#BF76FF]/0 to-[#BF76FF]/0 group-hover:from-[#BF76FF]/5 group-hover:to-transparent rounded-[40px] transition-all duration-700" />
+
+                                    <div className="relative z-10">
+                                      <div className="flex items-center justify-between mb-8">
+                                        <div className="flex items-center gap-4">
+                                          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#BF76FF]/20 to-[#BF76FF]/5 flex items-center justify-center text-[#BF76FF] shadow-inner">
+                                            <tab.icon className="w-6 h-6" />
+                                          </div>
+                                          <div>
+                                            <span className={cn("font-black uppercase tracking-tighter text-base transition-colors", isDarkMode ? "text-white" : "text-black")}>
+                                              {tab.label}
+                                            </span>
+                                            <div className="h-0.5 w-0 group-hover:w-full bg-[#BF76FF] transition-all duration-500 rounded-full" />
+                                          </div>
+                                        </div>
+                                        <div className="w-2 h-2 rounded-full bg-[#BF76FF] animate-pulse shadow-[0_0_10px_#BF76FF]" />
+                                      </div>
+
+                                      <div className="grid grid-cols-2 gap-4">
+                                        {actions.map(action => {
+                                          const isChecked = getVal(action.id);
+                                          return (
+                                            <div
+                                              key={`${tab.id}-${action.id}`}
+                                              onClick={async () => {
+                                                const newValue = !isChecked;
+                                                const currentTabs = rolePerms.tabs || {};
+                                                const currentTabData = typeof currentTabs[tab.id] === 'object' ? currentTabs[tab.id] : {
+                                                  view: typeof currentTabs[tab.id] === 'boolean' ? currentTabs[tab.id] : canRoleViewTab(selectedPermissionRole, false, tab.id),
+                                                  create: rolePerms.create ?? !["Membro", "Visitante"].includes(selectedPermissionRole),
+                                                  edit: rolePerms.edit ?? !["Membro", "Visitante"].includes(selectedPermissionRole),
+                                                  delete: rolePerms.delete ?? !["Membro", "Visitante"].includes(selectedPermissionRole)
+                                                };
+
+                                                const newPermissions = {
+                                                  ...settings.permissions,
+                                                  [selectedPermissionRole]: {
+                                                    ...rolePerms,
+                                                    tabs: {
+                                                      ...currentTabs,
+                                                      [tab.id]: {
+                                                        ...currentTabData,
+                                                        [action.id]: newValue
+                                                      }
+                                                    }
+                                                  }
+                                                };
+
+                                                try {
+                                                  await setDoc(doc(db, "settings", "general"), { permissions: newPermissions }, { merge: true });
+                                                } catch (error) {
+                                                  handleFirestoreError(error, OperationType.WRITE, "settings/general");
+                                                }
+                                              }}
+                                              className={cn(
+                                                "group/btn relative flex flex-col items-center justify-center p-4 rounded-[24px] border transition-all duration-300 cursor-pointer overflow-hidden",
+                                                isChecked
+                                                  ? isDarkMode
+                                                    ? "bg-[#BF76FF]/10 border-[#BF76FF]/40 shadow-[inset_0_0_20px_rgba(191,118,255,0.1)]"
+                                                    : "bg-[#BF76FF]/5 border-[#BF76FF]/30"
+                                                  : isDarkMode
+                                                    ? "bg-white/[0.02] border-white/[0.05] grayscale opacity-40 hover:opacity-70"
+                                                    : "bg-gray-50 border-black/[0.05] grayscale opacity-40 hover:opacity-70"
+                                              )}
+                                            >
+                                              {/* Inner Glow when active */}
+                                              {isChecked && (
+                                                <div className="absolute inset-0 bg-gradient-to-t from-[#BF76FF]/10 to-transparent" />
+                                              )}
+
+                                              <span className={cn(
+                                                "text-[10px] font-black uppercase tracking-[0.2em] mb-2 transition-colors",
+                                                isChecked ? "text-[#BF76FF]" : "text-gray-500"
+                                              )}>
+                                                {action.label}
+                                              </span>
+
+                                              <div className={cn(
+                                                "w-8 h-8 rounded-xl flex items-center justify-center transition-all duration-500",
+                                                isChecked
+                                                  ? "bg-[#BF76FF] text-white shadow-[0_0_15px_rgba(191,118,255,0.6)] scale-110"
+                                                  : "bg-black/20 text-gray-600 scale-100"
+                                              )}>
+                                                {isChecked ? (
+                                                  <Check className="w-4 h-4 stroke-[4]" />
+                                                ) : (
+                                                  <div className="w-1.5 h-1.5 rounded-full bg-gray-600" />
+                                                )}
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+
+                              })}
+                            </div>
+
+                            {/* Footer: Admin Options */}
+                            <div className={cn("mt-12 pt-10 border-t flex flex-wrap gap-6", isDarkMode ? "border-white/5" : "border-black/5")}>
+                              <div className="space-y-4 flex-1 min-w-[300px]">
+                                <h6 className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] mb-4">Permissões Globais / Administrativas</h6>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                  {[
+                                    { label: "Gerenciar Perfis", key: "editProfiles" },
+                                    { label: "Apagar fotos da Galeria", key: "deletePhotos" }
+                                  ].map(perm => {
+                                    const isChecked = settings.permissions?.[selectedPermissionRole]?.[perm.key] ?? (
+                                      perm.key === "editProfiles"
+                                        ? (selectedPermissionRole === "Administradores" || selectedPermissionRole === "Desenvolvedor")
+                                        : !["Membro", "Visitante"].includes(selectedPermissionRole)
+                                    );
+
+                                    return (
+                                      <div key={`global-perm-${perm.key}`} className={cn("flex items-center justify-between p-4 rounded-[24px] border", isDarkMode ? "bg-white/5 border-white/5" : "bg-white border-black/5 shadow-sm")}>
+                                        <span className="text-xs font-bold uppercase tracking-widest text-gray-400">{perm.label}</span>
+                                        <label className="relative inline-flex items-center cursor-pointer">
+                                          <input
+                                            type="checkbox"
+                                            className="sr-only peer"
+                                            checked={isChecked}
+                                            onChange={async (e) => {
+                                              const newValue = e.target.checked;
+                                              const newPermissions = {
+                                                ...settings.permissions,
+                                                [selectedPermissionRole]: {
+                                                  ...(settings.permissions?.[selectedPermissionRole] || {}),
+                                                  [perm.key]: newValue
+                                                }
+                                              };
+                                              try {
+                                                await setDoc(doc(db, "settings", "general"), { permissions: newPermissions }, { merge: true });
+                                              } catch (error) {
+                                                handleFirestoreError(error, OperationType.WRITE, "settings/general");
+                                              }
+                                            }}
+                                          />
+                                          <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#BF76FF]"></div>
+                                        </label>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={cn("p-12 rounded-[32px] border border-dashed flex flex-col items-center justify-center text-center", isDarkMode ? "border-white/10 bg-white/5" : "border-black/10 bg-black/5")}>
+                          <ShieldCheck className="w-12 h-12 text-gray-500 mb-4 opacity-20" />
+                          <p className="text-sm font-bold text-gray-500 uppercase tracking-widest">Selecione um cargo para gerenciar permissões</p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 4. YOUTUBE PROFECIA (Lá embaixo) */}
+                    <div className={cn("p-8 rounded-[40px] border transition-all hover:shadow-2xl hover:shadow-red-500/5 group", isDarkMode ? "bg-white/5 border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                      <div className="flex items-center gap-4 mb-8">
+                        <div className="w-14 h-14 rounded-2xl bg-red-500/10 flex items-center justify-center text-red-500 transition-transform group-hover:scale-110">
+                          <Youtube className="w-8 h-8" />
+                        </div>
+                        <div>
+                          <h5 className={cn("text-xl font-black uppercase tracking-tighter transition-colors", isDarkMode ? "text-white" : "text-black")}>YouTube Profecia</h5>
+                          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Sincronização de Vídeos & Lives</p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-6">
+                        <div className="space-y-2">
+                          <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-2">ID ou @ do Canal</label>
+                          <div className="relative">
+                            <span className="absolute left-6 top-1/2 -translate-y-1/2 text-gray-400 font-bold">@</span>
+                            <Input
+                              className={cn("border-none h-16 rounded-[24px] pl-10 pr-6 text-lg font-bold transition-all", isDarkMode ? "bg-cinza-input text-white focus:bg-white/5" : "bg-gray-100 text-black focus:bg-white")}
+                              placeholder="ministerio_profecia"
+                              value={localSettings.youtubeHandle ?? settings.youtubeHandle ?? "ministerio_profecia"}
+                              onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, youtubeHandle: e.target.value }))}
+                            />
+                          </div>
+                          <p className="text-[9px] text-gray-500 italic pl-2 opacity-60">Utilizado para carregar automaticamente os últimos vídeos no site.</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 5. PREFERÊNCIAS DO SITE (Separado do YouTube, lá embaixo) */}
+                    <div className={cn("p-8 rounded-[40px] border transition-all hover:shadow-2xl hover:shadow-[#BF76FF]/5 group", isDarkMode ? "bg-white/5 border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                      <div className="flex items-center gap-4 mb-8">
+                        <div className="w-14 h-14 rounded-2xl bg-[#BF76FF]/10 flex items-center justify-center text-[#BF76FF] transition-transform group-hover:scale-110">
+                          <Settings className="w-8 h-8" />
+                        </div>
+                        <div>
+                          <h5 className={cn("text-xl font-black uppercase tracking-tighter transition-colors", isDarkMode ? "text-white" : "text-black")}>Preferências do Site</h5>
+                          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Opções de Comportamento e Interface</p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        <div className={cn("p-6 rounded-[28px] border flex items-center justify-between transition-colors", isDarkMode ? "bg-black/20 border-white/5" : "bg-gray-50 border-black/5")}>
+                          <div>
+                            <p className="text-[11px] font-black uppercase tracking-widest text-gray-400">Auto-Play Header</p>
+                            <p className="text-[9px] text-gray-500">Vídeos em reprodução automática no topo</p>
+                          </div>
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="sr-only peer"
+                              checked={localSettings.enableHeaderVideos ?? settings.enableHeaderVideos ?? true}
+                              onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, enableHeaderVideos: e.target.checked }))}
+                            />
+                            <div className="w-12 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#BF76FF]"></div>
+                          </label>
+                        </div>
+                        <div className={cn("p-6 rounded-[28px] border flex items-center justify-between transition-colors", isDarkMode ? "bg-black/20 border-white/5" : "bg-gray-50 border-black/5")}>
+                          <div>
+                            <p className="text-[11px] font-black uppercase tracking-widest text-gray-400">Efeito Hover</p>
+                            <p className="text-[9px] text-gray-500">Zoom interativo nos cards de vídeo</p>
+                          </div>
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="sr-only peer"
+                              checked={localSettings.videoCardsEnabled ?? settings.videoCardsEnabled ?? true}
+                              onChange={(e) => setLocalSettings((prev: any) => ({ ...prev, videoCardsEnabled: e.target.checked }))}
+                            />
+                            <div className="w-12 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#BF76FF]"></div>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Floating Save Button */}
+                    {(Object.keys(localSettings).length > 0 || isSavingSettings || showSavedSuccess) && (
+                      <div className="fixed bottom-24 md:bottom-8 left-1/2 -translate-y-0 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-10 fade-in duration-300">
+                        <div className={cn(
+                          "p-2.5 rounded-[24px] border backdrop-blur-xl shadow-2xl flex items-center gap-4 transition-all duration-300",
+                          isDarkMode
+                            ? "bg-black/80 border-[#BF76FF]/30 shadow-[#BF76FF]/10"
+                            : "bg-white/80 border-[#BF76FF]/20 shadow-black/10"
+                        )}>
+                          <div className="pl-4 pr-1 hidden sm:block">
+                            <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Configurações alteradas</p>
+                            <p className="text-[9px] text-[#BF76FF] font-bold">Você tem alterações pendentes</p>
+                          </div>
+                          <Button
+                            disabled={isSavingSettings || (Object.keys(localSettings).length === 0 && !showSavedSuccess)}
+                            onClick={async () => {
+                              if (showSavedSuccess) return;
+                              setIsSavingSettings(true);
+                              try {
+                                await setDoc(doc(db, "settings", "general"), { ...localSettings }, { merge: true });
+                                logAction("atualizar", "settings", `Atualizou configurações gerais: ${Object.keys(localSettings).join(", ")}`, settings, { ...settings, ...localSettings });
+                                firestoreService.clearCache("settings");
+                                setShowSavedSuccess(true);
+                                setIsSavingSettings(false);
+                                setTimeout(() => {
+                                  setShowSavedSuccess(false);
+                                  setLocalSettings({});
+                                }, 2000);
+                              } catch (error) {
+                                handleFirestoreError(error, OperationType.UPDATE, "settings/general");
+                                setIsSavingSettings(false);
+                              }
+                            }}
+                            className={cn(
+                              "rounded-xl h-11 px-6 font-bold text-xs transition-all duration-300 min-w-[140px]",
+                              showSavedSuccess
+                                ? "bg-green-500 text-white shadow-lg shadow-green-500/20"
+                                : "bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] hover:opacity-90 text-white shadow-lg shadow-[#7300FF]/25"
+                            )}
+                          >
+                            {isSavingSettings ? (
+                              <>Salvando...</>
+                            ) : showSavedSuccess ? (
+                              <><Check className="w-4 h-4 mr-2 stroke-[3]" /> Salvo! 🎉</>
+                            ) : (
+                              <><Save className="w-4 h-4 mr-2" /> Salvar Alterações</>
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : activeTab === "logs" ? (
+
+
+                <div className="p-4 md:p-8">
+                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
+                    <h2 className={cn("text-3xl font-black transition-colors uppercase tracking-tighter", isDarkMode ? "text-white" : "text-black")}>Auditoria</h2>
+                  </div>
+
+                  {/* Sub-tabs for Auditoria */}
+                  <div className="flex gap-2 mb-8 p-1 rounded-2xl bg-black/5 dark:bg-white/5 w-fit">
+                    <button
+                      onClick={() => setAuditSubTab("logs")}
+                      className={cn(
+                        "px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all",
+                        auditSubTab === "logs"
+                          ? "bg-white dark:bg-roxo-bg shadow-sm text-primary"
+                          : "text-gray-500 hover:text-gray-400"
+                      )}
+                    >
+                      Logs de Ações
+                    </button>
+                    <button
+                      onClick={() => setAuditSubTab("bugs")}
+                      className={cn(
+                        "px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2",
+                        auditSubTab === "bugs"
+                          ? "bg-white dark:bg-roxo-bg shadow-sm text-primary"
+                          : "text-gray-500 hover:text-gray-400"
+                      )}
+                    >
+                      Bugs Reportados
+                      {pendingBugsCount > 0 && (
+                        <span className="w-4 h-4 bg-red-500 text-white rounded-full flex items-center justify-center text-[8px] font-bold">
+                          {pendingBugsCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {auditSubTab === "logs" ? (
+                    <>
+                      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+                        <h2 className={cn("text-3xl font-black transition-colors uppercase tracking-tighter hidden", isDarkMode ? "text-white" : "text-black")}>Logs</h2>
+
+                        <div className="flex flex-wrap gap-2">
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                            <Input
+                              value={logSearch}
+                              onChange={(e) => setLogSearch(e.target.value)}
+                              placeholder="Buscar log..."
+                              className={cn("pl-10 h-10 w-64 rounded-xl border-none transition-colors", isDarkMode ? "bg-white/5 text-gray-400 focus:text-white" : "bg-gray-100 text-gray-600 focus:text-black")}
+                            />
+                          </div>
+
+                          <LogFilterSelect
+                            label="Ações"
+                            value={logFilterAction}
+                            onChange={setLogFilterAction}
+                            isDarkMode={isDarkMode}
+                            options={[
+                              { label: "Todas", value: "todos" },
+                              { label: "Criar", value: "criar" },
+                              { label: "Atualizar", value: "atualizar" },
+                              { label: "Excluir", value: "excluir" },
+                              { label: "Aprovação", value: "member_approval" },
+                              { label: "Login", value: "login" },
+                              { label: "Logout", value: "logout" },
+                            ]}
+                          />
+
+                          <LogFilterSelect
+                            label="Menu"
+                            value={logFilterCategory}
+                            onChange={setLogFilterCategory}
+                            isDarkMode={isDarkMode}
+                            options={[
+                              { label: "Todos", value: "todos" },
+                              { label: "Notícias/Eventos", value: "posts" },
+                              { label: "Blog", value: "blog" },
+                              { label: "Membros", value: "members" },
+                              { label: "Agenda", value: "agenda" },
+                              { label: "Configurações", value: "settings" },
+                            ]}
+                          />
+
+                          <div className="relative">
+                            <input
+                              type="date"
+                              value={logFilterDate}
+                              onChange={(e) => setLogFilterDate(e.target.value)}
+                              className={cn("h-10 px-4 rounded-xl text-xs font-bold border-none cursor-pointer", isDarkMode ? "bg-white/5 text-white" : "bg-gray-100 text-black")}
+                            />
+                          </div>
+
+                          {(logSearch || logFilterAction !== 'todos' || logFilterCategory !== 'todos' || logFilterDate) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setLogSearch("");
+                                setLogFilterAction("todos");
+                                setLogFilterCategory("todos");
+                                setLogFilterDate("");
+                              }}
+                              className="h-10 text-gray-500 hover:text-red-500"
+                            >
+                              <XCircle className="w-4 h-4 mr-2" /> Limpar
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex gap-4 mb-4 overflow-x-auto pb-2 scrollbar-none">
+                        {[
+                          { label: "Todo o tempo", value: "" },
+                          { label: "Hoje", value: format(new Date(), 'yyyy-MM-dd') },
+                          { label: "Ontem", value: format(new Date(Date.now() - 86400000), 'yyyy-MM-dd') }
+                        ].map((period) => (
+                          <button
+                            key={period.label}
+                            onClick={() => setLogFilterDate(period.value)}
+                            className={cn(
+                              "px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest whitespace-nowrap transition-all",
+                              logFilterDate === period.value
+                                ? "bg-primary text-white shadow-lg shadow-primary/30"
+                                : "bg-white/5 text-gray-500 hover:bg-white/10"
+                            )}
+                          >
+                            {period.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <Card className={cn("border rounded-[32px] transition-colors overflow-hidden mx-auto w-full", isDarkMode ? "bg-roxo-bg border-white/5" : "bg-white border-black/5 shadow-xl")}>
+                        <div className="w-full overflow-x-hidden overflow-y-auto max-h-[700px] custom-scrollbar">
+                          <table className="w-full text-left border-collapse table-auto">
+                            <thead>
+                              <tr className={cn("border-b transition-colors sticky top-0 z-10", isDarkMode ? "bg-roxo-bg border-white/5" : "bg-white border-black/5")}>
+                                <th className="p-4 md:p-6 text-[10px] font-bold text-gray-500 uppercase tracking-widest hidden md:table-cell">Data/Hora / Menu</th>
+                                <th className="p-4 md:p-6 text-[10px] font-bold text-gray-500 uppercase tracking-widest">Responsável</th>
+                                <th className="p-4 md:p-6 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-center w-[80px] md:w-[100px]">Ação</th>
+                                <th className="p-4 md:p-6 text-[10px] font-bold text-gray-500 uppercase tracking-widest hidden sm:table-cell">Resumo</th>
+                                <th className="p-4 md:p-6 text-[10px] font-bold text-gray-500 uppercase tracking-widest text-right w-[100px] md:w-[140px]">Ações</th>
+                              </tr>
+                            </thead>
+                            <tbody className={cn("divide-y text-[13px]", isDarkMode ? "divide-white/5" : "divide-black/5")}>
+                              {logs
+                                .filter(log => {
+                                  const matchesSearch = !logSearch ||
+                                    log.details?.toLowerCase().includes(logSearch.toLowerCase()) ||
+                                    log.target?.toLowerCase().includes(logSearch.toLowerCase()) ||
+                                    log.userName?.toLowerCase().includes(logSearch.toLowerCase());
+
+                                  const matchesAction = logFilterAction === 'todos' || log.action === logFilterAction;
+                                  const matchesCategory = logFilterCategory === 'todos' || log.target === logFilterCategory;
+                                  const matchesDate = !logFilterDate || (log.timestamp?.toDate && format(log.timestamp.toDate(), 'yyyy-MM-dd') === logFilterDate);
+
+                                  return matchesSearch && matchesAction && matchesCategory && matchesDate;
+                                })
+                                .map((log, i) => (
+                                  <tr key={log.id || i} className={cn("hover:bg-white/5 transition-colors group")}>
+                                    <td className="p-4 md:p-6 hidden md:table-cell">
+                                      <div className="flex flex-col">
+                                        <span className="text-[11px] font-black text-primary uppercase tracking-tighter mb-1 truncate">
+                                          {log.target || "Sistema"}
+                                        </span>
+                                        <span className="text-[10px] text-gray-500 flex items-center gap-1">
+                                          <Clock className="w-3 h-3" />
+                                          {log.timestamp?.toDate ? format(log.timestamp.toDate(), "dd/MM HH:mm") : "..."}
+                                        </span>
+                                      </div>
+                                    </td>
+                                    <td className="p-4 md:p-6">
+                                      <div className="flex items-center gap-3">
+                                        <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-[10px] font-bold text-gray-500 shrink-0 hidden md:flex">
+                                          {log.userName?.substring(0, 1).toUpperCase() || "A"}
+                                        </div>
+                                        <div className="flex flex-col min-w-0">
+                                          <span className={cn("font-bold truncate", isDarkMode ? "text-white" : "text-black")}>{log.userName || "Admin"}</span>
+                                          <span className="text-[10px] text-gray-500 truncate">{log.userEmail}</span>
+                                        </div>
+                                      </div>
+                                    </td>
+                                    <td className="p-4 md:p-6 text-center">
+                                      <span className={cn(
+                                        "px-2 md:px-3 py-1 rounded-lg text-[8px] md:text-[9px] font-black uppercase tracking-widest inline-block whitespace-nowrap",
+                                        log.action === 'criar' ? "bg-green-500/10 text-green-400 border border-green-500/20" :
+                                          log.action === 'atualizar' ? "bg-primary/10 text-primary border border-primary/20" :
+                                            log.action === 'excluir' ? "bg-red-500/10 text-red-500 border border-red-500/20" :
+                                              "bg-gray-500/10 text-gray-400 border border-gray-500/10"
+                                      )}>
+                                        {log.action}
+                                      </span>
+                                    </td>
+                                    <td className="p-4 md:p-6 hidden sm:table-cell">
+                                      <p className="text-gray-400 line-clamp-1 italic text-[11px] leading-relaxed">
+                                        {log.details || "Sem detalhes adicionais."}
+                                      </p>
+                                    </td>
+                                    <td className="p-4 md:p-6 text-right">
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => setSelectedLog(log)}
+                                        className={cn(
+                                          "h-8 px-2 md:px-4 rounded-xl text-[9px] md:text-[10px] font-bold uppercase tracking-widest border-none transition-all scale-95 hover:scale-100",
+                                          isDarkMode ? "bg-white/5 text-white hover:bg-white/10" : "bg-gray-100 text-black hover:bg-gray-200"
+                                        )}
+                                      >
+                                        <Eye className="w-3 h-3 md:mr-2" /> <span className="hidden md:inline">Detalhes</span>
+                                      </Button>
+                                    </td>
+                                  </tr>
+                                ))}
+                              {logs.length === 0 && (
+                                <tr>
+                                  <td colSpan={5} className="p-20 text-center text-gray-500 text-sm">
+                                    Nenhum log encontrado.
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </Card>
+
+                      <AnimatePresence>
+                        {selectedLog && (
+                          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                            <motion.div
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              onClick={() => setSelectedLog(null)}
+                              className="absolute inset-0 bg-black/60 backdrop-blur-md"
+                            />
+                            <motion.div
+                              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                              animate={{ opacity: 1, scale: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                              className={cn(
+                                "relative w-full max-w-2xl max-h-[80vh] overflow-hidden rounded-[40px] shadow-2xl flex flex-col",
+                                isDarkMode ? "bg-roxo-bg border border-white/10" : "bg-white"
+                              )}
+                            >
+                              <div className="p-8 border-b border-white/5 flex justify-between items-start">
+                                <div>
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <span className="px-2 py-1 bg-primary/10 text-primary rounded text-[10px] font-black uppercase tracking-widest">EXTRATO DETALHADO</span>
+                                    <span className="text-gray-500 text-[10px]">#LOG-{selectedLog.id?.substring(0, 8)}</span>
+                                  </div>
+                                  <h3 className={cn("text-2xl font-black uppercase tracking-tighter", isDarkMode ? "text-white" : "text-black")}>
+                                    {selectedLog.action} em {selectedLog.target}
+                                  </h3>
+                                </div>
+                                <button onClick={() => setSelectedLog(null)} className="p-2 rounded-full bg-white/5 hover:bg-white/10 transition-colors">
+                                  <X className="w-5 h-5 text-gray-500" />
+                                </button>
+                              </div>
+
+                              <div className="p-8 overflow-y-auto custom-scrollbar flex-1">
+                                <div className="grid grid-cols-2 gap-8 mb-8">
+                                  <div className="space-y-1">
+                                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Executado por</p>
+                                    <p className={cn("text-sm font-bold", isDarkMode ? "text-white" : "text-black")}>{selectedLog.userName}</p>
+                                    <p className="text-xs text-gray-500">{selectedLog.userEmail}</p>
+                                  </div>
+                                  <div className="space-y-1">
+                                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Horário exato</p>
+                                    <p className={cn("text-sm font-bold", isDarkMode ? "text-white" : "text-black")}>
+                                      {selectedLog.timestamp?.toDate ? format(selectedLog.timestamp.toDate(), "dd 'de' MMMM 'de' yyyy 'às' HH:mm:ss") : "Indisponível"}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="p-6 rounded-[24px] bg-white/5 border border-white/5 mb-8">
+                                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-4">Descrição Geral</p>
+                                  <p className="text-sm text-gray-300 leading-relaxed italic">
+                                    "{selectedLog.details}"
+                                  </p>
+                                </div>
+
+                                {selectedLog.fullDetails && (
+                                  <div className="space-y-6">
+                                    <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+                                      {selectedLog.action === 'excluir' ? 'Dados Excluídos' : 'Alterações por Campo'}
+                                    </p>
+                                    <div className="space-y-3">
+                                      {selectedLog.action === 'excluir'
+                                        ? Object.keys(selectedLog.fullDetails.old || {})
+                                          .filter(key => !['updatedAt', 'id', 'createdAt', 'authorId', 'authorName'].includes(key))
+                                          .map(key => (
+                                            <div key={key} className="p-4 rounded-2xl bg-red-500/5 border border-red-500/10">
+                                              <div className="flex items-center gap-2 mb-1">
+                                                <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                                                <span className="text-[10px] font-black uppercase text-red-400">{key}</span>
+                                              </div>
+                                              <p className="text-xs text-gray-400 break-all">
+                                                {typeof selectedLog.fullDetails.old[key] === 'object'
+                                                  ? JSON.stringify(selectedLog.fullDetails.old[key])
+                                                  : String(selectedLog.fullDetails.old[key] || "vazio")}
+                                              </p>
+                                            </div>
+                                          ))
+                                        : Object.keys({ ...selectedLog.fullDetails.old, ...selectedLog.fullDetails.new })
+                                          .filter(key => {
+                                            const oldV = selectedLog.fullDetails.old?.[key];
+                                            const newV = selectedLog.fullDetails.new?.[key];
+                                            return JSON.stringify(oldV) !== JSON.stringify(newV) &&
+                                              !['updatedAt', 'id', 'createdAt', 'authorId', 'authorName'].includes(key);
+                                          })
+                                          .map(key => {
+                                            const oldVal = selectedLog.fullDetails.old?.[key];
+                                            const newVal = selectedLog.fullDetails.new?.[key];
+
+                                            return (
+                                              <div key={key} className="p-4 rounded-2xl bg-black/20 border border-white/5">
+                                                <div className="flex items-center gap-2 mb-2">
+                                                  <div className="w-2 h-2 rounded-full bg-primary" />
+                                                  <span className="text-[11px] font-black uppercase text-gray-400">{key}</span>
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-4 text-xs">
+                                                  <div className="space-y-1 opacity-60">
+                                                    <span className="text-[9px] uppercase font-bold text-red-500/80">Anterior</span>
+                                                    <p className="line-clamp-2 break-all">{typeof oldVal === 'object' ? JSON.stringify(oldVal) : String(oldVal || "vazio")}</p>
+                                                  </div>
+                                                  <div className="space-y-1">
+                                                    <span className="text-[9px] uppercase font-bold text-green-500/80">Novo</span>
+                                                    <p className="line-clamp-2 break-all">{typeof newVal === 'object' ? JSON.stringify(newVal) : String(newVal || "vazio")}</p>
+                                                  </div>
+                                                </div>
+                                              </div>
+                                            )
+                                          })
+                                      }
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="p-8 border-t border-white/5 bg-black/20">
+                                <Button
+                                  onClick={() => setSelectedLog(null)}
+                                  className="w-full h-12 rounded-[20px] bg-primary text-white font-bold tracking-widest uppercase text-xs"
+                                >
+                                  Fechar Detalhes
+                                </Button>
+                              </div>
+                            </motion.div>
+                          </div>
+                        )}
+                      </AnimatePresence>
+                    </>
+                  ) : (
+                    <div className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {bugReports.length === 0 ? (
+                          <div className="col-span-full py-20 text-center opacity-40">
+                            <Bug className="w-12 h-12 mx-auto mb-4" />
+                            <p className="text-sm font-bold uppercase tracking-widest">Nenhum bug reportado</p>
+                          </div>
+                        ) : (
+                          bugReports.map((bug) => (
+                            <Card
+                              key={bug.id}
+                              className={cn(
+                                "border rounded-[32px] overflow-hidden transition-all group",
+                                isDarkMode ? "bg-roxo-bg border-white/5 hover:border-red-500/30" : "bg-white border-black/5 hover:shadow-xl hover:border-red-500/20"
+                              )}
+                            >
+                              <CardHeader className="p-6 pb-2">
+                                <div className="flex justify-between items-start mb-2">
+                                  <div className={cn(
+                                    "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest",
+                                    bug.status === "pending" ? "bg-red-500/10 text-red-500" :
+                                      bug.status === "resolved" ? "bg-green-500/10 text-green-500" :
+                                        "bg-gray-500/10 text-gray-500"
+                                  )}>
+                                    {bug.status === "pending" ? "Pendente" : bug.status === "resolved" ? "Resolvido" : "Arquivado"}
+                                  </div>
+                                  <span className="text-[10px] font-bold text-gray-500 uppercase tabular-nums">
+                                    {safeFormatDate(bug.createdAt)}
+                                  </span>
+                                </div>
+                              </CardHeader>
+                              <CardContent className="px-6 pb-6 pt-0 space-y-4">
+                                <p className={cn("text-xs leading-relaxed overflow-hidden break-words", isDarkMode ? "text-gray-300" : "text-gray-600")}>
+                                  {bug.description}
+                                </p>
+
+                                <div className="flex items-center gap-3 pt-4 border-t border-white/5">
+                                  <div className="w-8 h-8 rounded-lg bg-[#BF76FF]/10 flex items-center justify-center text-[#BF76FF] font-black text-xs shrink-0">
+                                    {bug.userName?.[0]?.toUpperCase()}
+                                  </div>
+                                  <div className="flex flex-col min-w-0">
+                                    <span className={cn("text-xs font-bold truncate", isDarkMode ? "text-white" : "text-black")}>{bug.userName}</span>
+                                    <span className="text-[9px] text-gray-500 truncate">{bug.userEmail}</span>
+                                  </div>
+                                </div>
+
+                                <div className="flex gap-2 pt-2">
+                                  {bug.status === "pending" && (
+                                    <Button
+                                      onClick={async () => {
+                                        try {
+                                          await updateDoc(doc(db, "bug-reports", bug.id), { status: "resolved" });
+
+                                          // Notificar quem reportou
+                                          if (bug.userId) {
+                                            await addDoc(collection(db, "notifications"), {
+                                              userId: bug.userId,
+                                              title: "Bug Resolvido",
+                                              message: "O erro que você reportou foi resolvido, obrigado por ajudar!",
+                                              read: false,
+                                              type: "bug",
+                                              createdAt: serverTimestamp()
+                                            });
+                                          }
+
+                                          logAction("atualizar", "bug-reports", `Marcou bug como resolvido: ${bug.id}`);
+                                        } catch (error) {
+                                          handleFirestoreError(error, OperationType.UPDATE, `bug-reports/${bug.id}`);
+                                        }
+                                      }}
+                                      className="flex-1 bg-green-600 hover:bg-green-700 text-white rounded-xl h-9 text-[10px] font-black uppercase tracking-widest cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3 mr-2" /> Resolvido
+                                    </Button>
+                                  )}
+                                  <Button
+                                    variant="ghost"
+                                    onClick={async () => {
+                                      if (await appConfirm("Deseja realmente excluir este relato?", "Excluir relato", "Sim, excluir")) {
+                                        try {
+                                          await deleteDoc(doc(db, "bug-reports", bug.id));
+                                          logAction("excluir", "bug-reports", `Excluiu relato de bug: ${bug.id}`);
+                                        } catch (error) {
+                                          handleFirestoreError(error, OperationType.DELETE, `bug-reports/${bug.id}`);
+                                        }
+                                      }
+                                    }}
+                                    className="px-3 rounded-xl h-9 text-gray-500 hover:text-red-500 hover:bg-red-500/5 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-center py-20 flex flex-col items-center justify-center h-full">
+                  <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-6">
+                    <Plus className="w-10 h-10 text-gray-500" />
+                  </div>
+                  <h4 className="text-xl font-bold mb-2 text-white">Selecione um item para editar</h4>
+                  <p className="text-gray-400">Ou clique no botão "Novo Item" para criar um novo registro.</p>
+                  {canCreate && (
+                    <Button
+                      className="mt-6 bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] hover:opacity-90 text-white rounded-xl h-12 px-8 font-bold cursor-pointer"
+                      onClick={() => {
+                        setSelectedItem(null);
+                        setFormData({});
+                        setIsReadOnly(false);
+                        setIsEditing(true);
+                      }}
+                    >
+                      <Plus className="w-4 h-4 mr-2" /> Novo Item
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Modal de Solicitação de Data */}
+          <Dialog open={isRequestingDate} onOpenChange={setIsRequestingDate}>
+            <DialogContent className={cn("border rounded-[32px] sm:max-w-md p-6 transition-colors shadow-2xl max-h-[90vh] overflow-y-auto", isDarkMode ? "bg-[#1A1A1A] border-white/5 text-white" : "bg-white border-black/5 text-black")}>
+              <DialogHeader>
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight">Solicitar Agendamento</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 mt-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Assunto do evento</label>
+                  <Input
+                    className={cn("border h-14 rounded-2xl px-6 transition-all", isDarkMode ? "bg-white/5 border-white/10" : "bg-gray-50 border-black/5")}
+                    placeholder="Ex: Ensaio do Ministério..."
+                    value={requestFormData.title || ""}
+                    onChange={(e) => setRequestFormData({ ...requestFormData, title: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Data do evento</label>
+                  <Input
+                    type="date"
+                    className={cn("border h-14 rounded-2xl px-6 transition-all", isDarkMode ? "bg-white/5 border-white/10 [color-scheme:dark]" : "bg-gray-50 border-black/5")}
+                    value={requestFormData.date || ""}
+                    onChange={(e) => setRequestFormData({ ...requestFormData, date: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Início</label>
+                    <Input
+                      type="time"
+                      className={cn("border h-14 rounded-2xl px-6 transition-all", isDarkMode ? "bg-white/5 border-white/10 [color-scheme:dark]" : "bg-gray-50 border-black/5")}
+                      value={requestFormData.startTime || ""}
+                      onChange={(e) => setRequestFormData({ ...requestFormData, startTime: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Término</label>
+                    <Input
+                      type="time"
+                      className={cn("border h-14 rounded-2xl px-6 transition-all", isDarkMode ? "bg-white/5 border-white/10 [color-scheme:dark]" : "bg-gray-50 border-black/5")}
+                      value={requestFormData.endTime || ""}
+                      onChange={(e) => setRequestFormData({ ...requestFormData, endTime: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Local</label>
+                  <Input
+                    className={cn("border h-14 rounded-2xl px-6 transition-all", isDarkMode ? "bg-white/5 border-white/10" : "bg-gray-50 border-black/5")}
+                    placeholder="Ex: Igreja"
+                    value={requestFormData.location || ""}
+                    onChange={(e) => setRequestFormData({ ...requestFormData, location: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
+                    Telefone pra contato <span className="text-[9px] bg-amber-500/10 text-amber-500 px-2 py-0.5 rounded-full normal-case">Visível apenas para admins</span>
+                  </label>
+                  <Input
+                    className={cn("border h-14 rounded-2xl px-6 transition-all", isDarkMode ? "bg-white/5 border-white/10" : "bg-gray-50 border-black/5")}
+                    placeholder="Ex: (00) 00000-0000"
+                    value={requestFormData.phone || ""}
+                    onChange={(e) => setRequestFormData({ ...requestFormData, phone: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Observações</label>
+                  <Textarea
+                    className={cn("border min-h-[100px] rounded-2xl p-6 transition-all resize-none", isDarkMode ? "bg-white/5 border-white/10" : "bg-gray-50 border-black/5")}
+                    placeholder="Qualquer detalhe extra..."
+                    value={requestFormData.observations || ""}
+                    onChange={(e) => setRequestFormData({ ...requestFormData, observations: e.target.value })}
+                  />
+                </div>
+
+                <Button
+                  className="w-full h-14 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-90 text-white font-black uppercase tracking-widest shadow-xl mt-6"
+                  onClick={() => {
+                    if (!requestFormData.title || !requestFormData.date || !requestFormData.startTime || !requestFormData.endTime || !requestFormData.phone) {
+                      setRequestStatusMessage({
+                        type: 'warning',
+                        title: 'Campos Incompletos',
+                        message: 'Por favor, preencha o assunto, data, horários de início e término, e o telefone de contato para continuar.'
+                      });
+                      return;
+                    }
+                    setIsConfirmRequestOpen(true);
+                  }}
+                >
+                  Solicitar Agendamento
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {/* Modal de Motivo da Recusa */}
+          <Dialog open={isRejectModalOpen} onOpenChange={setIsRejectModalOpen}>
+            <DialogContent className={cn("border rounded-[32px] sm:max-w-md p-6 transition-colors shadow-2xl max-h-[90vh] overflow-y-auto", isDarkMode ? "bg-[#1A1A1A] border-white/5 text-white" : "bg-white border-black/5 text-black")}>
+              <DialogHeader>
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight">Motivo da Recusa</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 mt-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest text-red-500">Atenção</label>
+                  <div className={cn("p-4 rounded-2xl text-sm", isDarkMode ? "bg-red-500/10 text-red-400" : "bg-red-50 text-red-600")}>
+                    Você está recusando o compromisso: <span className="font-bold">{itemToReject?.title}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Informe o motivo (opcional)</label>
+                  <Textarea
+                    className={cn("border min-h-[120px] rounded-2xl p-6 transition-all resize-none", isDarkMode ? "bg-white/5 border-white/10" : "bg-gray-50 border-black/5")}
+                    placeholder="Ex: Data já ocupada por outro evento prioritário..."
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2 pt-2">
+                  <Button
+                    className="w-full h-14 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-black uppercase tracking-widest shadow-xl"
+                    onClick={async () => {
+                      if (!itemToReject) return;
+                      setIsRejectModalOpen(false);
+                      try {
+                        // Delete the document instead of just marking as rejected
+                        await deleteDoc(doc(db, "agenda", itemToReject.id));
+                        firestoreService.clearCache("agenda");
+
+                        // Notificar criador
+                        if (itemToReject.authorId) {
+                          try {
+                            await addDoc(collection(db, "notifications"), {
+                              userId: itemToReject.authorId,
+                              title: "Solicitação Recusada",
+                              message: `Seu compromisso "${itemToReject.title}" foi recusado e removido da agenda. Motivo: ${rejectReason || "Sem motivo informado"}.`,
+                              type: "agenda_rejected",
+                              read: false,
+                              createdAt: serverTimestamp()
+                            });
+
+                            // Mensagem no chat do sistema
+                            const chatId = ["system", itemToReject.authorId].sort().join('_');
+                            // Garantir que o chat existe
+                            await setDoc(doc(db, "chats", chatId), {
+                              participants: ["system", itemToReject.authorId],
+                              lastMessage: `Seu compromisso "${itemToReject.title}" foi recusado. Motivo: ${rejectReason || "Sem motivo informado"}.`,
+                              lastMessageTime: serverTimestamp(),
+                              systemChat: true,
+                              updatedAt: serverTimestamp()
+                            }, { merge: true });
+
+                            await addDoc(collection(db, "chats", chatId, "messages"), {
+                              text: `Seu compromisso "${itemToReject.title}" foi recusado e removido da agenda. Motivo: ${rejectReason || "Sem motivo informado"}.`,
+                              senderId: "system",
+                              timestamp: serverTimestamp()
+                            });
+                          } catch (err) {
+                            console.error("Error sending rejection notifications:", err);
+                          }
+                        }
+
+                        setIsEditing(false);
+                        setItemToReject(null);
+                      } catch (error) {
+                        console.error("Error rejecting request: ", error);
+                        appAlert("Erro ao reprovar solicitação.", "error");
+                      }
+                    }}
+                  >
+                    Confirmar Reprovação
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="w-full h-14 rounded-2xl font-bold uppercase tracking-widest"
+                    onClick={() => setIsRejectModalOpen(false)}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {/* Modal de Confirmação de Solicitação */}
+          <Dialog open={isConfirmRequestOpen} onOpenChange={setIsConfirmRequestOpen}>
+            <DialogContent className={cn("border rounded-[32px] sm:max-w-md p-6 transition-colors shadow-2xl", isDarkMode ? "bg-[#1A1A1A] border-white/5 text-white" : "bg-white border-black/5 text-black")}>
+              <DialogHeader>
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight">Confirmar Solicitação</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 mt-4">
+                <div className="p-6 rounded-3xl bg-amber-500/10 border border-amber-500/20 text-center">
+                  <div className="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto mb-4">
+                    <CalendarDays className="w-8 h-8 text-amber-500" />
+                  </div>
+                  <h3 className="text-lg font-black uppercase tracking-tight mb-2">Atenção!</h3>
+                  <p className="text-sm opacity-70">
+                    Ao solicitar este agendamento ele passará por uma análise. Uma vez enviado, o pedido não poderá ser cancelado diretamente.
+                  </p>
+                  <div className="mt-4 p-4 rounded-2xl bg-black/5 dark:bg-white/5 text-left space-y-1">
+                    <div className="text-[10px] uppercase font-bold opacity-40">Compromisso</div>
+                    <div className="font-bold">{requestFormData.title}</div>
+                    <div className="text-[10px] uppercase font-bold opacity-40 mt-2">Data e Hora</div>
+                    <div className="font-bold">
+                      {requestFormData.date && format(new Date(requestFormData.date + "T00:00:00"), "dd/MM/yyyy")}
+                      {" "}das {requestFormData.startTime} às {requestFormData.endTime}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3 pt-2">
+                  <Button
+                    className="w-full h-14 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-90 text-white font-black uppercase tracking-widest shadow-xl"
+                    onClick={async () => {
+                      const eventDate = `${requestFormData.date}T${requestFormData.startTime}`;
+                      const dataToSave = {
+                        title: requestFormData.title,
+                        date: eventDate,
+                        endTime: requestFormData.endTime,
+                        location: requestFormData.location || "Igreja Local",
+                        phone: requestFormData.phone || "",
+                        observations: requestFormData.observations || "",
+                        status: "pending",
+                        menuSource: "agenda",
+                        authorId: profile?.id || user?.uid || "",
+                        authorName: profile?.name || "Membro",
+                        organization: profile?.name || user?.displayName || "Membro",
+                        organizerId: profile?.id || user?.uid || "",
+                        organizerImage: profile?.photoURL || user?.photoURL || "",
+                        createdAt: serverTimestamp(),
+                      };
+
+                      try {
+                        // Fechar o modal de confirmação antes de começar o processo
+                        setIsConfirmRequestOpen(false);
+
+                        const agendaDoc = await addDoc(collection(db, "agenda"), dataToSave);
+                        firestoreService.clearCache("agenda");
+
+                        // Marcar como sucesso logue após salvar na agenda
+                        setIsRequestingDate(false);
+                        setRequestFormData({});
+                        setRequestStatusMessage({
+                          type: 'success',
+                          title: 'Enviado com Sucesso!',
+                          message: 'Sua solicitação foi enviada e agora aguarda análise da administração.'
+                        });
+
+                        // Processar notificações em background para não travar o feedback
+                        (async () => {
+                          try {
+                            const formattedDate = (() => {
+                              try {
+                                const [year, month, day] = dataToSave.date.split('-');
+                                return `${day}/${month}/${year}`;
+                              } catch {
+                                return dataToSave.date;
+                              }
+                            })();
+
+                            // Envia uma única notificação unificada para o canal "admin"
+                            await addDoc(collection(db, "notifications"), {
+                              userId: "admin",
+                              title: `Data solicitada: ${formattedDate}`,
+                              message: `${profile?.name || "Membro"} quer agendar o compromisso ${dataToSave.title}`,
+                              type: "request",
+                              read: false,
+                              createdAt: serverTimestamp(),
+                              eventId: agendaDoc.id,
+                              eventDate: dataToSave.date
+                            });
+
+                            if (profile?.id || user?.uid) {
+                              await addDoc(collection(db, "notifications"), {
+                                userId: profile?.id || user?.uid,
+                                title: "Solicitação em Análise",
+                                message: "Sua solicitação foi enviada para administração. Agora é só aguardar...",
+                                type: "agenda",
+                                read: false,
+                                createdAt: serverTimestamp(),
+                                eventId: agendaDoc.id,
+                                eventDate: dataToSave.date
+                              });
+                            }
+                          } catch (notifErr) {
+                            console.error("Erro no processamento secundário de notificações:", notifErr);
+                          }
+                        })();
+
+                      } catch (e) {
+                        console.error("Erro ao solicitar agendamento:", e);
+                        // Reabrir o modal ou mostrar erro se falhar o salvamento principal
+                        setRequestStatusMessage({
+                          type: 'error',
+                          title: 'Erro no Envio',
+                          message: 'Não foi possível enviar sua solicitação. Por favor, verifique sua conexão e tente novamente.'
+                        });
+                      }
+                    }}
+                  >
+                    Confirmar Envio
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="w-full h-14 rounded-2xl font-bold uppercase tracking-widest"
+                    onClick={() => setIsConfirmRequestOpen(false)}
+                  >
+                    Voltar e Editar
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {/* Modal de Feedback de Status */}
+          <Dialog open={!!requestStatusMessage} onOpenChange={(open) => !open && setRequestStatusMessage(null)}>
+            <DialogContent className={cn("border rounded-[40px] sm:max-w-md p-10 transition-colors shadow-2xl text-center", isDarkMode ? "bg-[#1A1A1A] border-white/5 text-white" : "bg-white border-black/5 text-black")}>
+              <div className="flex flex-col items-center gap-8">
+                <motion.div
+                  initial={{ scale: 0.5, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: "spring", damping: 12, stiffness: 200 }}
+                  className={cn(
+                    "w-24 h-24 rounded-full flex items-center justify-center shadow-inner",
+                    requestStatusMessage?.type === 'success' ? "bg-green-500/10 text-green-500" :
+                      requestStatusMessage?.type === 'error' ? "bg-red-500/10 text-red-500" :
+                        "bg-amber-500/10 text-amber-500"
+                  )}
+                >
+                  {requestStatusMessage?.type === 'success' ? <CheckCheck className="w-12 h-12" /> :
+                    requestStatusMessage?.type === 'error' ? <XCircle className="w-12 h-12" /> :
+                      <AlertCircle className="w-12 h-12" />}
+                </motion.div>
+
+                <div className="space-y-3">
+                  <h2 className="text-3xl font-black uppercase tracking-tighter leading-tight">{requestStatusMessage?.title}</h2>
+                  <p className={cn("font-medium leading-relaxed px-4", isDarkMode ? "text-gray-400" : "text-gray-500")}>
+                    {requestStatusMessage?.message}
+                  </p>
+                </div>
+
+                <Button
+                  className={cn(
+                    "w-full h-16 rounded-[24px] text-white font-black uppercase tracking-[0.2em] shadow-xl hover:scale-[1.02] transition-all",
+                    requestStatusMessage?.type === 'error' ? "bg-red-500 hover:bg-red-600" : "bg-gradient-to-r from-[#BF76FF] to-[#7300FF] hover:opacity-90"
+                  )}
+                  onClick={() => setRequestStatusMessage(null)}
+                >
+                  Continuar
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+        </main>
+
+        {/* Sidebar 3: Stats & Files (Hidden on mobile/tablets, only permanent on XL) */}
+        <aside className={cn(
+          "fixed top-0 bottom-0 right-0 z-[40] w-full border-l flex-col overflow-hidden transition-all duration-300 xl:relative pb-20 md:pb-0",
+          rightSidebarView !== "hidden" ? "translate-x-0 flex xl:w-80" : "translate-x-full xl:w-0 border-l-0 hidden",
+          isDarkMode ? "bg-roxo-bg border-white/5" : "bg-white lg:bg-gray-50 border-black/5"
+        )}>
+
+          <div className="flex justify-between items-center p-6 pb-4 shrink-0 border-b border-black/5 dark:border-white/5">
+            {/* Mobile/Tablet Close Button */}
+            <div className="hidden md:block xl:hidden">
+              <button onClick={() => setRightSidebarView("hidden")} className="w-10 h-10 rounded-full border border-gray-200 dark:border-white/10 flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 text-gray-500">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {/* Desktop Symmetrical Close Button */}
+            <div className="hidden xl:block">
+              <button
+                onClick={() => setRightSidebarView("hidden")}
+                className="p-2 rounded-xl transition-all cursor-pointer text-gray-500 hover:text-white hover:bg-white/5"
+                title="Recolher painel lateral"
+              >
+                <PanelRightClose className="w-6 h-6" />
+              </button>
+            </div>
+            <div className="flex gap-2 items-center">
+
+              {canViewTab("avisos") && (
+                <ActionIcon
+                  icon={Megaphone}
+                  active={activeTab === "avisos"}
+                  onClick={() => { setActiveTab("avisos"); if (window.innerWidth < 1280) setRightSidebarView("hidden"); }}
+                  isDark={isDarkMode}
+                />
+              )}
+
+              <ActionIcon
+                icon={Users}
+                active={rightSidebarView === "team"}
+                onClick={() => setRightSidebarView(rightSidebarView === "team" ? "hidden" : "team")}
+                isDark={isDarkMode}
+              />
+            </div>
+          </div>
+
+          {(rightSidebarView === "team" || (rightSidebarView === "hidden" && window.innerWidth >= 1280)) && (
+            <div className="flex-1 min-h-0 px-6 pt-4 overflow-y-auto scrollbar-hide flex flex-col">
+              <div className="space-y-8 flex-1">
+                {/* Members/Team Section */}
+                <div>
+                  <div className="mb-6 relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                    <input
+                      type="text"
+                      placeholder="Pesquisar membro..."
+                      value={rightSidebarSearch}
+                      onChange={(e) => setRightSidebarSearch(e.target.value)}
+                      className={cn("w-full border rounded-2xl py-3 pl-10 pr-4 text-sm outline-none transition-all", isDarkMode ? "bg-cinza-input border-white/5 text-gray-500 focus:text-white" : "bg-white border-black/5 text-gray-400 focus:text-black")}
+                    />
+                  </div>
+
+                  <div className="space-y-8">
+                    {(() => {
+                      const getPrimaryRole = (m: any) => {
+                        const allMemberRoles = new Set<string>();
+                        if (m.role) allMemberRoles.add(m.role.toLowerCase().trim());
+                        if (m.roles && Array.isArray(m.roles)) {
+                          m.roles.forEach((r: any) => allMemberRoles.add((typeof r === 'string' ? r : r.name).toLowerCase().trim()));
+                        }
+                        if (m.ministries && Array.isArray(m.ministries)) {
+                          m.ministries.forEach((min: any) => allMemberRoles.add((typeof min === 'string' ? min : min.name).toLowerCase().trim()));
+                        }
+
+                        const rolesArray = Array.from(allMemberRoles);
+
+                        for (const role of allRoles) {
+                          const targetRole = role.toLowerCase().trim();
+                          if (targetRole === "diácono" || targetRole === "diaconisa") {
+                            if (rolesArray.some(r => r.includes("diácono") || r.includes("diacono") || r.includes("diaconisa"))) return "Diácono";
+                          } else {
+                            if (rolesArray.some(r => r === targetRole || r.includes(targetRole))) return role;
+                          }
+                        }
+                        return m.role === "Visitante" ? "Visitante" : "Membro";
+                      };
+
+                      const groupedMembers = new Map<string, any[]>();
+                      members.forEach(m => {
+                        const pr = getPrimaryRole(m);
+                        if (!groupedMembers.has(pr)) groupedMembers.set(pr, []);
+                        if (!rightSidebarSearch || m.name?.toLowerCase().includes(rightSidebarSearch.toLowerCase())) {
+                          groupedMembers.get(pr)!.push(m);
+                        }
+                      });
+
+                      return (
+                        <>
+                          {/* Team Categories - Now visible to all members */}
+                          {(() => {
+                            const allPossibleRoles = allRoles.filter(r => !["Membro", "Visitante", "Administradores", "Diaconisa"].includes(r));
+
+                            return allPossibleRoles.map(rawRole => {
+                              const isDiaconia = rawRole === "Diácono";
+                              const displayRole = isDiaconia ? "Diácono/Diaconisa" : rawRole;
+                              const roleKey = isDiaconia ? "Diaconia" : rawRole;
+
+                              let roleMembers = groupedMembers.get(rawRole) || [];
+                              if (isDiaconia) {
+                                roleMembers = [...roleMembers, ...(groupedMembers.get("Diaconisa") || [])];
+                              }
+
+                              roleMembers.sort((a, b) => {
+                                const isLeaderA = (a.ministries || []).some((min: any) => typeof min === 'object' && (min.name === rawRole || (isDiaconia && min.name === "Diaconisa")) && min.isLeader) || a.role === "Administradores" || a.role === "Desenvolvedor";
+                                const isLeaderB = (b.ministries || []).some((min: any) => typeof min === 'object' && (min.name === rawRole || (isDiaconia && min.name === "Diaconisa")) && min.isLeader) || b.role === "Administradores" || b.role === "Desenvolvedor";
+                                if (isLeaderA && !isLeaderB) return -1;
+                                if (!isLeaderA && isLeaderB) return 1;
+                                return (a.name || "").localeCompare(b.name || "");
+                              });
+
+                              if (roleMembers.length === 0 && (rightSidebarSearch)) return null;
+
+                              const isCollapsed = collapsedTeamCategories[roleKey] ?? true;
+
+                              return (
+                                <div key={`role-group-${roleKey}`} className="space-y-1">
+                                  <button
+                                    onClick={async () => {
+                                      if (isCollapsed) {
+                                        const roleMembersAlreadyLoaded = members.filter(m => {
+                                          const pr = getPrimaryRole(m);
+                                          return pr === roleKey || (roleKey === "Diaconia" && (pr === "Diácono" || pr === "Diaconisa"));
+                                        }).length;
+
+                                        if (roleMembersAlreadyLoaded === 0 || members.length === 0) {
+                                          try {
+                                            let data: any[] = [];
+                                            if (roleKey === "Diaconia") {
+                                              const [d1, d2, d3, d4, c1, c2, c3] = await Promise.all([
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diácono")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diacono")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "diacono")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diácono (Homem)")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diaconisa")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "diaconisa")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diaconisa (Mulher)")], 1000 * 60 * 30)
+                                              ]);
+                                              data = [...d1, ...d2, ...d3, ...d4, ...c1, ...c2, ...c3];
+                                            } else if (rawRole === "Diácono") {
+                                              const [d1, d2, d3, d4] = await Promise.all([
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diácono")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diacono")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "diacono")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diácono (Homem)")], 1000 * 60 * 30)
+                                              ]);
+                                              data = [...d1, ...d2, ...d3, ...d4];
+                                            } else if (rawRole === "Diaconisa") {
+                                              const [c1, c2, c3] = await Promise.all([
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diaconisa")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "diaconisa")], 1000 * 60 * 30),
+                                                firestoreService.getCollection<any>("members", [where("role", "==", "Diaconisa (Mulher)")], 1000 * 60 * 30)
+                                              ]);
+                                              data = [...c1, ...c2, ...c3];
+                                            } else {
+                                              data = await firestoreService.getCollection<any>("members", [where("role", "==", rawRole)], 1000 * 60 * 30);
+                                            }
+
+                                            setMembers(prev => {
+                                              const existingIds = new Set(prev.map(p => p.id));
+                                              const newOnes = data.filter(d => !existingIds.has(d.id));
+                                              return [...prev, ...newOnes].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                                            });
+                                          } catch (err) {
+                                            console.error("Error loading role members:", err);
+                                          }
+                                        }
+                                      }
+                                      setCollapsedTeamCategories(prev => ({ ...prev, [roleKey]: !isCollapsed }));
+                                    }}
+                                    style={{
+                                      backgroundColor: isDarkMode ? `${ROLE_COLORS[roleKey] || '#BF76FF'}15` : `${ROLE_COLORS[roleKey] || '#BF76FF'}08`
+                                    }}
+                                    className={cn("w-full transition-opacity hover:opacity-70 group flex items-center justify-between p-2.5 rounded-xl mb-1")}
+                                  >
+                                    <div className="flex items-center gap-2.5">
+                                      <div className="w-1.5 h-1.5 rounded-full shadow-lg" style={{ backgroundColor: ROLE_COLORS[roleKey] || '#BF76FF', boxShadow: `0 0 10px ${ROLE_COLORS[roleKey] || '#BF76FF'}` }} />
+                                      <h5 className="text-[11px] font-black uppercase tracking-widest" style={{ color: ROLE_COLORS[roleKey] || '#BF76FF' }}>
+                                        {displayRole}
+                                      </h5>
+                                      <span className={cn("text-[9px] font-black px-2 py-0.5 rounded-full border", isDarkMode ? "bg-white/5 border-white/10 text-gray-400" : "bg-black/5 border-black/10 text-gray-500")}>
+                                        {roleMembers.length || roleCounts[roleKey] || 0}
+                                      </span>
+                                    </div>
+                                    {isCollapsed ? <ChevronRight className="w-3.5 h-3.5 text-white/50" /> : <ChevronDown className="w-3.5 h-3.5 text-white/50" />}
+                                  </button>
+
+                                  {!isCollapsed && (
+                                    <div className="space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                                      {roleMembers.length > 0 ? (
+                                        roleMembers.map((member, i) => (
+                                          <TeamMember
+                                            key={`role-member-${roleKey}-${member.id || i}`}
+                                            member={member}
+                                            active={member.email === user?.email}
+                                            onWhatsApp={() => openWhatsApp(member)}
+                                            onNoWhatsApp={() => setNoWhatsAppUser(member)}
+                                            onViewProfile={() => {
+                                              setActiveTab("membros");
+                                              setViewingMember(member);
+                                              if (window.innerWidth < 1280) setRightSidebarView("hidden");
+                                            }}
+                                            isDark={isDarkMode}
+                                            isAdmin={isAdminOrDev}
+                                            logAction={logAction}
+                                          />
+                                        ))
+                                      ) : (
+                                        <p className={cn("text-[10px] italic pl-3", isDarkMode ? "text-gray-600" : "text-gray-400")}>Nenhum membro carregado</p>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            });
+                          })()}
+
+                          {/* Others in Sidebar 3 */}
+                          {(() => {
+                            const standardMembers = groupedMembers.get("Membro") || [];
+                            if (standardMembers.length === 0) return null;
+                            const isCollapsed = collapsedTeamCategories["Membro"] ?? true;
+
+                            return (
+                              <div className="space-y-1">
+                                <button
+                                  onClick={async () => {
+                                    if (isCollapsed) {
+                                      const alreadyLoaded = members.filter(m => getPrimaryRole(m) === "Membro").length;
+                                      const expected = roleCounts["Membro"] || 0;
+                                      if (alreadyLoaded < expected || members.length === 0) {
+                                        try {
+                                          const data = await firestoreService.getCollection<any>("members", [where("role", "==", "Membro")], 1000 * 60 * 30);
+                                          setMembers(prev => {
+                                            const existingIds = new Set(prev.map(p => p.id));
+                                            const newOnes = data.filter(d => !existingIds.has(d.id));
+                                            return [...prev, ...newOnes].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                                          });
+                                        } catch (err) {
+                                          console.error("Error loading Member role:", err);
+                                        }
+                                      }
+                                    }
+                                    setCollapsedTeamCategories(prev => ({ ...prev, ["Membro"]: !isCollapsed }));
+                                  }}
+                                  style={{
+                                    backgroundColor: isDarkMode ? `${ROLE_COLORS["Membro"]}15` : `${ROLE_COLORS["Membro"]}08`
+                                  }}
+                                  className={cn("w-full transition-opacity hover:opacity-70 group flex items-center justify-between p-2.5 rounded-xl mb-1")}
+                                >
+                                  <div className="flex items-center gap-2.5">
+                                    <div className="w-1.5 h-1.5 rounded-full shadow-lg" style={{ backgroundColor: ROLE_COLORS["Membro"], boxShadow: `0 0 10px ${ROLE_COLORS["Membro"]}` }} />
+                                    <h5 className="text-[11px] font-black uppercase tracking-widest" style={{ color: ROLE_COLORS["Membro"] }}>
+                                      Membros
+                                    </h5>
+                                    <span className={cn("text-[9px] font-black px-2 py-0.5 rounded-full border", isDarkMode ? "bg-white/5 border-white/10 text-gray-400" : "bg-black/5 border-black/10 text-gray-500")}>
+                                      {(rightSidebarSearch && rightSidebarSearch.trim() !== "") ? standardMembers.length : (roleCounts["Membro"] || 0)}
+                                    </span>
+                                  </div>
+                                  {isCollapsed ? <ChevronRight className="w-3.5 h-3.5 text-white/100" /> : <ChevronDown className="w-3.5 h-3.5 text-white/100" />}
+                                </button>
+
+                                {!isCollapsed && (
+                                  <div className="space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                                    {standardMembers.map((member, i) => (
+                                      <TeamMember
+                                        key={`sidebar-standard-${member.id || i}`}
+                                        member={member}
+                                        active={member.email === user?.email}
+                                        onWhatsApp={() => openWhatsApp(member)}
+                                        onNoWhatsApp={() => setNoWhatsAppUser(member)}
+                                        onViewProfile={() => {
+                                          setActiveTab("membros");
+                                          setViewingMember(member);
+                                          if (window.innerWidth < 1280) setRightSidebarView("hidden");
+                                        }}
+                                        onDelete={() => handleDelete(member.id, "members")}
+                                        isDark={isDarkMode}
+                                        isAdmin={isAdmin}
+                                        logAction={logAction}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </>
+                      );
+                    })()}
+
+                    {/* Visitors in Sidebar 4 */}
+                    {(() => {
+                      const sidebarVisitors = visitors.filter(m => {
+                        return (!rightSidebarSearch || m.name?.toLowerCase().includes(rightSidebarSearch.toLowerCase()));
+                      });
+                      if (sidebarVisitors.length === 0) return null;
+                      const isCollapsed = collapsedTeamCategories["Visitantes"] ?? true;
+
+                      return (
+                        <div className="space-y-1">
+                          <button
+                            onClick={async () => {
+                              if (isCollapsed) {
+                                const alreadyLoaded = members.filter(m => m.status === "visitor_session").length;
+                                const expected = roleCounts["Visitantes"] || 0;
+                                if (alreadyLoaded < expected || members.length === 0) {
+                                  try {
+                                    const data = await firestoreService.getCollection<any>("members", [where("status", "==", "visitor_session")], 1000 * 60 * 30);
+                                    setMembers(prev => {
+                                      const existingIds = new Set(prev.map(p => p.id));
+                                      const newOnes = data.filter(d => !existingIds.has(d.id));
+                                      return [...prev, ...newOnes].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                                    });
+                                  } catch (err) {
+                                    console.error("Error loading Visitor status:", err);
+                                  }
+                                }
+                              }
+                              setCollapsedTeamCategories(prev => ({ ...prev, ["Visitantes"]: !isCollapsed }));
+                            }}
+                            style={{
+                              backgroundColor: isDarkMode ? `${ROLE_COLORS["Visitantes"]}15` : `${ROLE_COLORS["Visitantes"]}08`
+                            }}
+                            className="w-full transition-opacity hover:opacity-70 group flex items-center justify-between p-2.5 rounded-xl mb-1"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-1.5 h-1.5 rounded-full shadow-lg" style={{ backgroundColor: ROLE_COLORS["Visitantes"], boxShadow: `0 0 10px ${ROLE_COLORS["Visitantes"]}` }} />
+                              <h5 className="text-[11px] font-black uppercase tracking-widest" style={{ color: ROLE_COLORS["Visitantes"] }}>
+                                Visitantes
+                              </h5>
+                              <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-[#b9ffa9]/10 border border-[#b9ffa9]/10 text-[#b9ffa9]">
+                                {(rightSidebarSearch && rightSidebarSearch.trim() !== "") ? sidebarVisitors.length : (roleCounts["Visitantes"] || 0)}
+                              </span>
+                            </div>
+                            {isCollapsed ? <ChevronRight className="w-3.5 h-3.5 text-white/100" /> : <ChevronDown className="w-3.5 h-3.5 text-white/100" />}
+                          </button>
+
+                          {!isCollapsed && (
+                            <div className="space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                              {sidebarVisitors.map((member, i) => (
+                                <TeamMember
+                                  key={`sidebar-visitor-${member.id || i}`}
+                                  member={member}
+                                  active={member.email === user?.email}
+                                  onWhatsApp={() => openWhatsApp(member)}
+                                  onNoWhatsApp={() => setNoWhatsAppUser(member)}
+                                  onViewProfile={() => {
+                                    setActiveTab("visitantes");
+                                    setViewingMember(member);
+                                    if (window.innerWidth < 1280) setRightSidebarView("hidden");
+                                  }}
+                                  onDelete={() => handleDelete(member.id, "members")}
+                                  isDark={isDarkMode}
+                                  isAdmin={isAdmin}
+                                  logAction={logAction}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {rightSidebarView === "profile" && viewingMember && (
+            <div className={cn("flex-1 min-h-0 flex flex-col overflow-hidden animate-in slide-in-from-right-4 duration-300", isDarkMode ? "bg-roxo-bg" : "bg-white lg:bg-gray-50")}>
+              <div className="p-6 pt-4 pb-2 border-b border-white/5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <button onClick={() => setRightSidebarView("team")} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors mr-1">
+                    <ArrowLeft className={cn("w-5 h-5", isDarkMode ? "text-gray-300" : "text-gray-600")} />
+                  </button>
+                  <h2 className={cn("text-xl font-black", isDarkMode ? "text-white" : "text-black")}>Perfil</h2>
+                </div>
+                <button
+                  onClick={() => setRightSidebarView("hidden")}
+                  className="w-10 h-10 rounded-full bg-black/5 dark:bg-white/5 flex items-center justify-center text-gray-500 hover:bg-red-500 hover:text-white transition-all"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-6 scrollbar-hide">
+                <div className="flex flex-col items-center text-center mb-8">
+                  <div className="relative mb-4">
+                    {viewingMember.photoURL || viewingMember.photoUrl ? (
+                      <img src={getImageUrl(viewingMember.photoURL || viewingMember.photoUrl)} className="w-32 h-32 rounded-3xl object-cover shadow-2xl border-4 border-white/10" />
+                    ) : (
+                      <div className="w-32 h-32 rounded-3xl bg-[#1a1a1a] text-4xl font-bold flex items-center justify-center text-[#BF76FF] shadow-2xl">
+                        {viewingMember.name?.[0] || 'M'}
+                      </div>
+                    )}
+                  </div>
+                  <h3 className="text-2xl font-black uppercase tracking-tight">{viewingMember.name}</h3>
+                  <p className="text-[#BF76FF] font-black uppercase text-xs tracking-widest mt-1">{viewingMember.role || viewingMember.profession || 'Membro'}</p>
+                </div>
+
+                <div className="space-y-6">
+                  {viewingMember.bio && (
+                    <div>
+                      <h4 className="text-[10px] uppercase font-black tracking-[0.2em] opacity-40 mb-2">Sobre</h4>
+                      <p className="text-sm opacity-70 leading-relaxed italic">"{viewingMember.bio}"</p>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-4">
+                    <div className="p-4 rounded-[24px] bg-black/5 dark:bg-white/5 border border-white/5">
+                      <div className="flex items-center gap-3 mb-1">
+                        <Calendar className="w-4 h-4 text-[#BF76FF]" />
+                        <span className="text-[10px] uppercase font-black tracking-widest opacity-40">Membro desde</span>
+                      </div>
+                      <p className="text-sm font-bold">{viewingMember.joinedDate || 'N/A'}</p>
+                    </div>
+
+                    {viewingMember.phone && (
+                      <div className="p-4 rounded-[24px] bg-black/5 dark:bg-white/5 border border-white/5">
+                        <div className="flex items-center gap-3 mb-1">
+                          <Phone className="w-4 h-4 text-[#BF76FF]" />
+                          <span className="text-[10px] uppercase font-black tracking-widest opacity-40">WhatsApp</span>
+                        </div>
+                        <p className="text-sm font-bold">{viewingMember.phone}</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-4 pb-20">
+                    <Button
+                      onClick={() => openWhatsApp(viewingMember)}
+                      className="w-full h-14 bg-[#BF76FF] hover:bg-[#A05ADB] text-white rounded-[20px] font-black uppercase tracking-widest flex items-center justify-center gap-2"
+                    >
+                      <MessageCircle className="w-5 h-5" />
+                      Enviar Mensagem
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+
+        </aside>
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteConfirm !== null} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
+          <DialogContent className={cn("border rounded-[32px] p-8 max-w-sm transition-colors", isDarkMode ? "bg-roxo-bg border-white/10 text-white" : "bg-white border-black/10 text-black")}>
+            <DialogHeader className="space-y-4">
+              <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto text-red-500">
+                <Trash2 className="w-8 h-8" />
+              </div>
+              <DialogTitle className="text-center text-xl font-bold">Confirmar Exclusão</DialogTitle>
+            </DialogHeader>
+            <div className="text-center space-y-6 pt-4">
+              <p className={cn("text-sm", isDarkMode ? "text-gray-400" : "text-gray-600")}>
+                Você tem certeza que deseja excluir este item? Esta ação não poderá ser desfeita.
+              </p>
+              <div className="flex gap-4">
+                <Button
+                  variant="ghost"
+                  className="flex-1 rounded-2xl h-12 px-6 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5 cursor-pointer"
+                  onClick={() => setDeleteConfirm(null)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="flex-1 bg-red-500 hover:bg-red-600 text-white rounded-2xl h-12 px-6 font-bold cursor-pointer"
+                  onClick={executeDelete}
+                >
+                  Excluir
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Import Event Dialog */}
+        <Dialog open={isImportEventDialogOpen} onOpenChange={setIsImportEventDialogOpen}>
+          <DialogContent className={cn("sm:max-w-xl p-0 overflow-hidden max-h-[85vh] flex flex-col rounded-[32px] border", isDarkMode ? "bg-roxo-bg border-white/10" : "bg-white border-black/10")}>
+            <div className="p-8 pb-4">
+              <DialogHeader>
+                <DialogTitle className={cn("text-2xl font-black transition-colors", isDarkMode ? "text-white" : "text-black")}>Adicionar Evento Existente</DialogTitle>
+              </DialogHeader>
+              <div className="mt-6 relative">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Input
+                  placeholder="Pesquisar em eventos e agenda comum..."
+                  value={importSearch}
+                  onChange={(e) => setImportSearch(e.target.value)}
+                  className={cn("pl-12 h-14 rounded-2xl border transition-all", isDarkMode ? "bg-cinza-input border-white/5 text-gray-500 focus:text-white" : "bg-white border-black/5 text-gray-400 focus:text-black")}
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-8 pb-8 scrollbar-thin scrollbar-thumb-[#BF76FF]/20">
+              <div className="space-y-3 pt-4">
+                {isLoadingImport ? (
+                  <div className="text-center py-20">
+                    <Loader2 className={cn("w-12 h-12 mx-auto mb-4 animate-spin", activeTab === 'agenda-direcao' ? "text-[#BF76FF]" : "text-green-500")} />
+                    <p className="text-sm font-bold opacity-60">Carregando eventos...</p>
+                  </div>
+                ) : eventsToImport.length > 0 ? (
+                  eventsToImport.map((event) => (
+                    <div
+                      key={`${event.type}-${event.id}`}
+                      onClick={() => handleImportEvent(event)}
+                      className={cn(
+                        "p-4 rounded-2xl border transition-all cursor-pointer group flex items-center justify-between",
+                        isDarkMode ? "bg-white/5 border-white/5 hover:bg-white/10" : "bg-gray-50 border-black/5 hover:bg-white hover:shadow-lg",
+                        activeTab === 'agenda-direcao' ? "hover:border-[#BF76FF]/30" : "hover:border-green-500/30"
+                      )}
+                    >
+                      <div className="flex items-center gap-4">
+                        {event.thumbnail ? (
+                          <img src={event.thumbnail} className="w-12 h-12 rounded-xl object-cover shrink-0" alt="" />
+                        ) : (
+                          <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shrink-0",
+                            activeTab === 'agenda-direcao'
+                              ? "bg-[#BF76FF]/10 text-[#BF76FF]"
+                              : "bg-green-500/10 text-green-500"
+                          )}>
+                            {event.type === 'post' ? <Star className="w-6 h-6" /> : <Calendar className="w-6 h-6" />}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <h4 className={cn("font-bold truncate", isDarkMode ? "text-white" : "text-black")}>{event.title}</h4>
+                          <div className="flex items-center gap-2 text-[10px] text-gray-500 font-medium">
+                            <CalendarDays className="w-3 h-3" />
+                            <span>{safeFormatDate(event.date)}</span>
+                            <span>•</span>
+                            <span className="uppercase tracking-widest">{event.type === 'post' ? 'Evento' : 'Agenda'}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <Button variant="ghost" size="icon" className={cn("transition-colors rounded-full", activeTab === 'agenda-direcao' ? "group-hover:text-[#BF76FF]" : "group-hover:text-green-500")}>
+                        <Plus className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-20 opacity-40">
+                    <Search className="w-12 h-12 mx-auto mb-4" />
+                    <p className="text-sm font-bold">Nenhum evento encontrado</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className={cn("p-6 border-t flex justify-end", isDarkMode ? "border-white/5" : "border-black/5")}>
+              <Button variant="ghost" onClick={() => setIsImportEventDialogOpen(false)} className="rounded-xl font-bold">Cancelar</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Bug Report Dialog */}
+        <Dialog open={isReportingBug} onOpenChange={setIsReportingBug}>
+          <DialogContent className={cn(
+            "sm:max-w-md rounded-[32px] border p-0 overflow-hidden [&>button:last-child]:top-6 [&>button:last-child]:right-6",
+            isDarkMode ? "bg-roxo-bg border-white/10 text-white" : "bg-white border-black/10 text-black"
+          )}>
+            {showBugSuccess ? (
+              <div className="p-12 text-center space-y-6">
+                <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center mx-auto text-green-500">
+                  <CheckCircle2 className="w-10 h-10" />
+                </div>
+                <div>
+                  <h3 className="text-2xl font-bold mb-2">Relato Enviado!</h3>
+                  <p className="opacity-70">Seu relato foi enviado com sucesso, obrigado por cooperar com o nosso crescimento!</p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="p-8 pb-4">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-3 text-2xl font-black uppercase tracking-tight">
+                      <Bug className="w-6 h-6 text-red-500" />
+                      Reportar Bug
+                    </DialogTitle>
+                    <DialogDescription className="text-xs uppercase font-bold text-gray-500 tracking-widest">
+                      Encontrou um erro no sistema? Descreva-o detalhadamente abaixo para que possamos corrigir.
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  <div className="py-6 space-y-4">
+                    <div className="space-y-2">
+                      <Label className="text-[10px] uppercase font-bold text-gray-500 tracking-widest pl-1">Descrição do Problema</Label>
+                      <Textarea
+                        value={bugDescription}
+                        onChange={(e) => setBugDescription(e.target.value)}
+                        placeholder="Ex: Não consigo editar o perfil do membro, quando clico em salvar nada acontece..."
+                        className={cn("min-h-[150px] rounded-2xl border transition-all resize-none shadow-inner", isDarkMode ? "bg-white/5 border-white/5 text-white placeholder:text-gray-600 focus:border-[#BF76FF]/50" : "bg-gray-50 border-black/5 text-black placeholder:text-gray-400 focus:border-[#BF76FF]/50")}
+                      />
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-orange-500/10 border border-orange-500/20 flex gap-3 items-start">
+                      <AlertCircle className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
+                      <p className="text-[10px] text-orange-600 dark:text-orange-400 font-medium leading-relaxed uppercase tracking-wider">
+                        Ao enviar este relatório, capturamos automaticamente seu nome e data para facilitar o rastreio do erro.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <DialogFooter className="grid grid-cols-2 gap-3 p-8 pt-4 bg-transparent border-t border-white/5">
+                  <Button
+                    variant="ghost"
+                    onClick={() => setIsReportingBug(false)}
+                    className={cn("w-full rounded-2xl h-12 font-bold cursor-pointer transition-all", isDarkMode ? "bg-white/5 hover:bg-white/10" : "bg-black/5 hover:bg-black/10")}
+                    disabled={isSavingBug}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    onClick={handleReportBug}
+                    disabled={!bugDescription.trim() || isSavingBug}
+                    className="w-full bg-red-600 hover:bg-red-700 text-white rounded-2xl h-12 font-black uppercase tracking-widest text-[10px] cursor-pointer shadow-lg shadow-red-500/20 active:scale-95 transition-all"
+                  >
+                    {isSavingBug ? <Loader2 className="w-4 h-4 animate-spin" /> : "Enviar"}
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Member Selector Dialog */}
+        <Dialog open={isMemberSelectorOpen} onOpenChange={setIsMemberSelectorOpen}>
+          <DialogContent className={cn("sm:max-w-md p-0 overflow-hidden max-h-[85vh] flex flex-col rounded-[32px] border", isDarkMode ? "bg-roxo-bg border-white/10" : "bg-white border-black/10")}>
+            <div className="p-8 pb-4">
+              <DialogHeader>
+                <DialogTitle className={cn("text-2xl font-black transition-colors", isDarkMode ? "text-white" : "text-black")}>Convidar Membros</DialogTitle>
+              </DialogHeader>
+              <div className="mt-6 relative">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Input
+                  placeholder="Pesquisar por nome ou cargo..."
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  className={cn("pl-12 h-14 rounded-2xl border transition-all", isDarkMode ? "bg-cinza-input border-white/5 text-gray-500 focus:text-white" : "bg-white border-black/5 text-gray-400 focus:text-black")}
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-8 pb-8 scrollbar-thin scrollbar-thumb-[#BF76FF]/20">
+              <div className="space-y-2 pt-4">
+                {members
+                  .filter(m => !!m.name && m.name.trim() !== '' && (m.name?.toLowerCase().includes(memberSearch.toLowerCase()) || m.role?.toLowerCase().includes(memberSearch.toLowerCase())) && m.status !== "pending")
+                  .map((member, idx) => {
+                    const isSelected = formData.invitedMembers?.some((m: any) => m.id === member.id);
+                    return (
+                      <div
+                        key={`invited-member-selection-${member.id || idx}`}
+                        onClick={() => {
+                          const currentInvited = formData.invitedMembers || [];
+                          if (isSelected) {
+                            setFormData({
+                              ...formData,
+                              invitedMembers: currentInvited.filter((m: any) => m.id !== member.id)
+                            });
+                          } else {
+                            setFormData({
+                              ...formData,
+                              invitedMembers: [...currentInvited, { id: member.id, name: member.name, photo: member.photoURL }]
+                            });
+                          }
+                        }}
+                        className={cn(
+                          "p-4 rounded-2xl border transition-all cursor-pointer flex items-center justify-between group",
+                          isSelected
+                            ? isDarkMode ? "bg-[#BF76FF]/20 border-[#BF76FF]/40" : "bg-[#BF76FF]/10 border-[#BF76FF]/30"
+                            : isDarkMode ? "bg-white/5 border-white/5 hover:bg-white/10" : "bg-gray-50 border-black/5 hover:bg-white hover:shadow-md"
+                        )}
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 rounded-xl overflow-hidden bg-gray-200 shrink-0">
+                            {member.photoURL ? (
+                              <img src={getImageUrl(member.photoURL)} className="w-full h-full object-cover" alt="" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center bg-[#BF76FF]/20 text-[#BF76FF] font-bold">
+                                {member.name?.[0]}
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className={cn("text-sm font-bold truncate", isDarkMode ? "text-white" : "text-black")}>{member.name}</h4>
+                            <p className="text-[10px] text-gray-400 font-medium uppercase tracking-widest leading-none mt-1">
+                              {formatRoles(member)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className={cn(
+                          "w-6 h-6 rounded-lg flex items-center justify-center transition-all",
+                          isSelected ? "bg-[#BF76FF] text-white" : isDarkMode ? "bg-white/10 text-transparent" : "bg-black/5 text-transparent"
+                        )}>
+                          <CheckCircle2 className="w-4 h-4" />
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className={cn("p-6 border-t flex justify-between items-center", isDarkMode ? "border-white/5" : "border-black/5")}>
+              <p className="text-xs text-gray-500 font-bold">
+                {formData.invitedMembers?.length || 0} selecionados
+              </p>
+              <Button
+                className="bg-gradient-to-r from-[#7300FF] to-[#CC7EFF] text-white rounded-xl font-bold px-8"
+                onClick={() => setIsMemberSelectorOpen(false)}
+              >
+                Concluir
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Modal de Confirmação para Limpar Galeria */}
+        <Dialog open={showClearGalleryDialog} onOpenChange={setShowClearGalleryDialog}>
+          <DialogContent className={cn("border sm:max-w-[400px] p-0 overflow-hidden transition-colors rounded-[32px] border-none shadow-2xl", isDarkMode ? "bg-[#1A1A1A] text-white" : "bg-white text-black")}>
+            <div className="p-8 space-y-6 text-center">
+              <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto text-red-500">
+                <Trash2 className="w-8 h-8" />
+              </div>
+
+              <div className="space-y-2">
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight">Tem certeza?</DialogTitle>
+                <DialogDescription className="text-gray-500 font-medium">
+                  Esta ação irá remover permanentemente todas as fotos desta galeria. Você terá que adicioná-las novamente ou sincronizar com o Drive.
+                </DialogDescription>
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <Button
+                  variant="ghost"
+                  className={cn("flex-1 h-12 rounded-2xl font-bold uppercase tracking-widest text-[10px]", isDarkMode ? "bg-white/5 hover:bg-white/10" : "bg-black/5 hover:bg-black/10")}
+                  onClick={() => setShowClearGalleryDialog(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="flex-1 h-12 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-widest text-[10px] shadow-lg shadow-red-500/20"
+                  onClick={() => {
+                    setFormData((prev: any) => ({ ...prev, gallery: [] }));
+                    setShowClearGalleryDialog(false);
+                  }}
+                >
+                  Sim, Limpar Tudo
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Modal para Editar Cargo (Pendentes) */}
+        <Dialog open={isRoleEditModalOpen} onOpenChange={setIsRoleEditModalOpen}>
+          <DialogContent className={cn("border sm:max-w-[440px] w-[95vw] p-0 transition-colors rounded-[32px] border-none shadow-2xl overflow-visible", isDarkMode ? "bg-[#1A1A1A] text-white" : "bg-white text-black")}>
+            <div className="p-6 sm:p-8 space-y-6">
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-full bg-[#BF76FF]/10 flex items-center justify-center mx-auto text-[#BF76FF]">
+                  <Edit className="w-8 h-8" />
+                </div>
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight mt-4">Alterar Cargo</DialogTitle>
+                <DialogDescription className="text-gray-500 font-medium">
+                  Selecione o cargo correto para <span className="font-bold text-[#BF76FF]">{memberToProcess?.name}</span>
+                </DialogDescription>
+              </div>
+
+              <div className="space-y-4">
+                <Label className="text-[10px] uppercase font-black tracking-widest text-gray-500 ml-1">Novo Cargo</Label>
+                <Select
+                  value={selectedRoleForEdit}
+                  onValueChange={setSelectedRoleForEdit}
+                >
+                  <SelectTrigger className={cn("w-full h-14 rounded-2xl border-none flex items-center justify-between px-4 text-xs font-bold uppercase tracking-widest", isDarkMode ? "bg-white/5 text-white" : "bg-gray-100 text-black")}>
+                    <SelectValue placeholder="Selecione o cargo" />
+                  </SelectTrigger>
+                  <SelectContent
+                    className={cn("rounded-2xl border-none min-w-[var(--anchor-width)] shadow-2xl z-[100]", isDarkMode ? "bg-[#222] text-white" : "bg-white text-black")}
+                    align="start"
+                    sideOffset={8}
+                  >
+                    <div className="p-1.5 space-y-1">
+                      {allRoles.map(role => (
+                        <SelectItem key={role} value={role} className="rounded-xl focus:bg-[#BF76FF] focus:text-white uppercase font-bold text-[10px] tracking-widest py-3.5 px-4 cursor-pointer transition-colors">
+                          {role}
+                        </SelectItem>
+                      ))}
+                    </div>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <Button
+                  variant="ghost"
+                  className={cn("flex-1 h-12 rounded-2xl font-bold uppercase tracking-widest text-[10px]", isDarkMode ? "bg-white/5 hover:bg-white/10" : "bg-black/5 hover:bg-black/10")}
+                  onClick={() => setIsRoleEditModalOpen(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="flex-1 h-12 rounded-2xl bg-[#BF76FF] hover:bg-[#a656f0] text-white font-black uppercase tracking-widest text-[10px] shadow-lg shadow-[#BF76FF]/20"
+                  onClick={handleUpdateMemberRole}
+                >
+                  Salvar Alteração
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Modal para Motivo de Recusa */}
+        <Dialog open={isMemberRejectModalOpen} onOpenChange={setIsMemberRejectModalOpen}>
+          <DialogContent className={cn("border sm:max-w-[400px] p-0 overflow-hidden transition-colors rounded-[32px] border-none shadow-2xl", isDarkMode ? "bg-[#1A1A1A] text-white" : "bg-white text-black")}>
+            <div className="p-8 space-y-6">
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto text-red-500">
+                  <XCircle className="w-8 h-8" />
+                </div>
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight mt-4">Recusar Cadastro</DialogTitle>
+                <DialogDescription className="text-gray-500 font-medium">
+                  Por que você está recusando a solicitação de {memberToProcess?.name}?
+                </DialogDescription>
+              </div>
+
+              <div className="space-y-4">
+                <Label className="text-[10px] uppercase font-black tracking-widest text-gray-500">Motivo da Recusa</Label>
+                <Textarea
+                  value={rejectionReason}
+                  onChange={(e) => setRejectionReason(e.target.value)}
+                  placeholder="Ex: Seu cargo na igreja não possui permissão de Diácono..."
+                  className={cn("min-h-[120px] rounded-2xl border-none focus-visible:ring-offset-0", isDarkMode ? "bg-white/5 text-white placeholder:text-white/20" : "bg-gray-100 text-black placeholder:text-gray-400")}
+                />
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <Button
+                  variant="ghost"
+                  className={cn("flex-1 h-12 rounded-2xl font-bold uppercase tracking-widest text-[10px]", isDarkMode ? "bg-white/5 hover:bg-white/10" : "bg-black/5 hover:bg-black/10")}
+                  onClick={() => setIsMemberRejectModalOpen(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="flex-1 h-12 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black uppercase tracking-widest text-[10px] shadow-lg shadow-red-500/20"
+                  onClick={handleRejectMember}
+                  disabled={!rejectionReason.trim()}
+                >
+                  Confirmar Recusa
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Modal para alerta de Sem WhatsApp */}
+        <Dialog open={noWhatsAppUser !== null} onOpenChange={(open) => !open && setNoWhatsAppUser(null)}>
+          <DialogContent className={cn("border sm:max-w-[400px] p-0 overflow-hidden transition-colors rounded-[32px] border-none shadow-2xl", isDarkMode ? "bg-[#1A1A1A] text-white" : "bg-white text-black")}>
+            <div className="p-8 space-y-6">
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto text-red-500">
+                  <Phone className="w-8 h-8" />
+                </div>
+                <DialogTitle className="text-2xl font-black uppercase tracking-tight mt-4">WhatsApp indisponível</DialogTitle>
+                <DialogDescription className="text-gray-500 font-medium">
+                  Este usuário não possui número de WhatsApp cadastrado.
+                </DialogDescription>
+              </div>
+              <div className="flex gap-4 pt-2">
+                <Button
+                  variant="ghost"
+                  className={cn("w-full h-12 rounded-2xl font-bold uppercase tracking-widest text-[10px]", isDarkMode ? "bg-white/5 hover:bg-white/10" : "bg-black/5 hover:bg-black/10")}
+                  onClick={() => setNoWhatsAppUser(null)}
+                >
+                  Voltar
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Global Footer (Desktop Only) */}
+      <footer className={cn(
+        "hidden md:flex h-12 border-t items-center justify-between px-8 shrink-0 transition-colors bg-roxo-bg border-white/5",
+        isDarkMode ? "bg-roxo-bg border-white/10" : "bg-white border-black/5"
+      )}>
+        <div className="flex items-center gap-8">
+          <div className={cn("text-[9px] uppercase font-black tracking-widest flex items-center gap-2", isDarkMode ? "text-gray-400" : "text-gray-500")}>
+            © 2026 IGREJA EVANGELICA MINISTERIO PROFECIA <span className="opacity-20">|</span> TODOS OS DIREITOS RESERVADOS
+          </div>
+        </div>
+
+        <div className="flex items-center gap-6">
+          <div className={cn("text-[10px] uppercase font-black tracking-[0.2em] flex items-center gap-1.5", isDarkMode ? "text-gray-400" : "text-gray-500")}>
+            <span>Desenvolvido com</span>
+            <Heart className="w-3.5 h-3.5 text-red-500 fill-red-500 shrink-0" />
+            <span>por</span>
+            <a
+              href="https://anima-system.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#BF76FF] hover:underline font-extrabold"
+            >
+              AnimaSystem
+            </a>
+          </div>
+          <div className="h-6 w-[1px] bg-white/5 mx-2" />
+          <div className="text-[10px] font-black text-[#BF76FF] tracking-tighter bg-[#BF76FF]/10 px-3 py-0.5 rounded-full border border-[#BF76FF]/20">
+            Versão 1.2
+          </div>
+        </div>
+      </footer>
+
+      {/* Mobile Search Overlay */}
+      <AnimatePresence>
+        {isMobileSearchOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[110] md:hidden"
+          >
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-md" onClick={() => setIsMobileSearchOpen(false)} />
+            <motion.div
+              initial={{ y: -20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -20, opacity: 0 }}
+              className={cn(
+                "relative w-full max-h-[80vh] border-b p-6 flex flex-col",
+                isDarkMode ? "bg-[#0b0016] border-white/10" : "bg-white border-black/5"
+              )}
+            >
+              <div className="flex items-center gap-4 mb-6">
+                <Search className="w-5 h-5 text-[#BF76FF]" />
+                <input
+                  autoFocus
+                  type="text"
+                  placeholder="O que você está procurando?"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className={cn(
+                    "flex-1 bg-transparent border-none outline-none text-lg font-bold placeholder:text-gray-600",
+                    isDarkMode ? "text-white" : "text-black"
+                  )}
+                />
+                <button onClick={() => setIsMobileSearchOpen(false)} className="p-2 rounded-full hover:bg-white/5">
+                  <X className="w-5 h-5 text-gray-500" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto scrollbar-hide">
+                {globalSearchResults.length > 0 ? (
+                  <div className="space-y-2">
+                    {globalSearchResults.map((res, i) => (
+                      <button
+                        key={`mobile-search-res-${i}`}
+                        onClick={() => {
+                          if (res.type === 'membros') setViewingMember(res.item);
+                          setSelectedItem(res.item);
+                          setFormData({ ...res.item });
+                          setActiveTab(res.type);
+                          setIsEditing(!(res.type === 'membros' || res.type === 'agenda' || res.type === 'visitantes'));
+                          setIsReadOnly(true);
+                          setIsMobileSearchOpen(false);
+                          setSearchQuery("");
+                        }}
+                        className={cn(
+                          "w-full flex items-center gap-4 p-4 rounded-2xl transition-all border",
+                          isDarkMode ? "bg-white/5 border-white/5 hover:bg-white/10" : "bg-gray-50 border-black/5 hover:bg-gray-100"
+                        )}
+                      >
+                        <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", isDarkMode ? "bg-white/5" : "bg-black/5")}>
+                          <res.icon className="w-5 h-5 text-[#BF76FF]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className={cn("font-bold text-sm truncate", isDarkMode ? "text-white" : "text-black")}>{res.title}</p>
+                          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">{res.sub}</p>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-gray-500" />
+                      </button>
+                    ))}
+                  </div>
+                ) : searchQuery.length >= 2 ? (
+                  <div className="py-12 text-center opacity-40">
+                    <p className="text-xs font-bold uppercase tracking-widest text-gray-500">Nenhum resultado encontrado</p>
+                  </div>
+                ) : (
+                  <div className="py-12 text-center opacity-20">
+                    <Search className="w-12 h-12 mx-auto mb-4" />
+                    <p className="text-xs font-bold uppercase tracking-widest">Digite para buscar</p>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <VirtualAssistant isDarkMode={isDarkMode} activeTab={activeTab} />
+    </div>
+  );
+}
+
+function SortableSidebarItem(props: any) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({ id: props.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : 1,
+    opacity: isDragging ? 0.6 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      className={isDragging ? "cursor-grabbing" : "cursor-grab"}
+    >
+      <SidebarItem {...props} />
+    </div>
+  );
+}
+
+function SidebarItem({ icon: Icon, active, onClick, label, collapsed, isDark, mobile, notificationCount, iconClassName }: { icon: any, active?: boolean, onClick: () => void, label: string, collapsed?: boolean, isDark?: boolean, mobile?: boolean, notificationCount?: number, iconClassName?: string }) {
+  if (mobile) {
+    return (
+      <button
+        onClick={onClick}
+        className={cn(
+          "flex flex-col items-center justify-center gap-1 p-2 rounded-xl transition-all relative shrink-0",
+          active
+            ? isDark ? "text-white" : "text-[#BF76FF]"
+            : isDark ? "text-gray-500" : "text-gray-400"
+        )}
+      >
+        <div className={cn(
+          "w-10 h-10 rounded-xl flex items-center justify-center transition-all relative",
+          active
+            ? isDark ? "bg-white/10 text-white" : "bg-[#BF76FF]/10 text-[#BF76FF]"
+            : "bg-transparent"
+        )}>
+          <Icon className={cn("w-6 h-6", iconClassName)} />
+          {notificationCount ? (
+            <span className={cn(
+              "absolute -top-1 -right-1 text-white text-[8px] min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center font-black shadow-md border border-white dark:border-[#0a0a0a]",
+              label === "Chat" ? "bg-orange-500 animate-pulse" : "bg-red-500"
+            )}>
+              {notificationCount > 99 ? '99+' : notificationCount}
+            </span>
+          ) : null}
+        </div>
+        <span className={cn(
+          "text-[9px] font-bold uppercase tracking-tighter transition-all",
+          active ? isDark ? "text-white" : "text-black" : "text-gray-500"
+        )}>
+          {label}
+        </span>
+        {active && (
+          <motion.div
+            layoutId="mobile-active-dot"
+            className="absolute -top-1 w-1 h-1 rounded-full bg-[#BF76FF]"
+          />
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "w-full h-11 px-3 rounded-xl flex items-center gap-3 transition-all relative group overflow-hidden",
+        active
+          ? isDark
+            ? "bg-gradient-to-r from-white/[0.08] to-[#BF76FF]/10 text-white font-semibold shadow-[0_0_20px_rgba(191,118,255,0.1)]"
+            : "bg-[#BF76FF]/10 text-[#BF76FF] font-semibold"
+          : isDark
+            ? "bg-transparent text-gray-400 hover:bg-white/[0.05] hover:text-gray-200 font-medium"
+            : "bg-transparent text-gray-500 hover:bg-black/[0.05] hover:text-black font-medium"
+      )}
+      title={collapsed ? label : ""}
+    >
+      <div className={cn(
+        "flex items-center justify-center transition-colors relative",
+        collapsed ? "w-full" : "w-5",
+        active ? "text-[#BF76FF]" : isDark ? "text-gray-400 group-hover:text-gray-300" : "text-gray-500 group-hover:text-gray-700"
+      )}>
+        <Icon className="w-5 h-5" />
+        {notificationCount && collapsed ? (
+          <span className={cn(
+            "absolute -top-1.5 -right-2 text-white text-[9px] w-4 h-4 rounded-full flex items-center justify-center border-2 border-white dark:border-[#0a0a0a] shadow-md font-black",
+            label === "Chat" ? "bg-orange-500 animate-pulse" : "bg-red-500"
+          )}>
+            {notificationCount > 9 ? '9+' : notificationCount}
+          </span>
+        ) : null}
+      </div>
+
+      {!collapsed && (
+        <span className="text-sm flex-1 text-left whitespace-nowrap transition-opacity duration-300 flex justify-between items-center">
+          {label}
+          {notificationCount ? (
+            <span className={cn(
+              "text-white text-[10px] px-1.5 py-0.5 rounded-full font-black",
+              label === "Chat" ? "bg-orange-500 animate-pulse" : "bg-red-500"
+            )}>
+              {notificationCount}
+            </span>
+          ) : null}
+        </span>
+      )}
+
+      {active && (
+        <motion.div
+          layoutId="active-indicator"
+          className="absolute right-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#BF76FF] rounded-l-full shadow-[0_0_10px_#BF76FF]"
+          initial={{ opacity: 0, x: 5 }}
+          animate={{ opacity: 1, x: 0 }}
+        />
+      )}
+    </button>
+  );
+}
+
+interface ListItemProps {
+  key?: string;
+  title: string;
+  subtitle: string;
+  image?: string;
+  icon?: any;
+  active?: boolean;
+  status?: string;
+  onClick: () => void;
+}
+
+function ListItem({ title, subtitle, image, icon: Icon, active, status, onClick }: ListItemProps) {
+  return (
+    <div
+      onClick={onClick}
+      className={cn(
+        "p-4 rounded-2xl flex items-center gap-4 cursor-pointer transition-all",
+        active ? "bg-[#1a1a1a] border border-white/5" : "hover:bg-white/5"
+      )}
+    >
+      <div className="w-12 h-12 rounded-xl overflow-hidden bg-[#222] flex items-center justify-center shrink-0">
+        {image ? (
+          <img src={image} alt="" className="w-full h-full object-cover" />
+        ) : Icon ? (
+          <Icon className="w-6 h-6 text-gray-500" />
+        ) : (
+          <File className="w-6 h-6 text-gray-500" />
+        )}
+      </div>
+      <div className="flex-1 min-w-0">
+        <h4 className={cn("text-sm font-bold truncate flex items-center gap-2", active ? "text-white" : "text-gray-300")}>
+          {title}
+          {status === "pending" && <span className="text-[10px] bg-yellow-500/20 text-yellow-500 px-2 py-0.5 rounded-full">Pendente</span>}
+          {status === "approved" && <span className="text-[10px] bg-green-500/20 text-green-500 px-2 py-0.5 rounded-full">Aprovado</span>}
+          {status === "rejected" && <span className="text-[10px] bg-red-500/20 text-red-500 px-2 py-0.5 rounded-full">Reprovado</span>}
+        </h4>
+        <p className="text-[10px] text-gray-500 truncate">{subtitle}</p>
+      </div>
+      {active && <div className="w-2 h-2 rounded-full bg-[#BF76FF] shadow-[0_0_8px_#BF76FF]" />}
+    </div>
+  );
+}
+
+function UpcomingEvents({ agenda, isDark, isAdmin, onView }: { agenda: any[], isDark: boolean, isAdmin?: boolean, onView?: (item: any) => void }) {
+  const upcoming = agenda
+    .filter(event => {
+      // Filtrar itens pendentes
+      if (event.status === 'pending') return false;
+
+      const date = new Date(event.date);
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      return date >= now;
+    })
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    .slice(0, 20);
+
+  if (upcoming.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 opacity-40">
+        <Calendar className="w-12 h-12 mb-4" />
+        <p className="text-sm font-bold uppercase tracking-widest">Nenhum compromisso próximo</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 md:space-y-10">
+      {upcoming.map((event, index) => {
+        const date = new Date(event.date);
+        const day = format(date, "dd");
+        const weekDay = format(date, "EEE", { locale: ptBR });
+        const monthShort = format(date, "MMM", { locale: ptBR });
+        const time = format(date, "HH:mm");
+        const formattedTime = event.endTime ? `${time} às ${event.endTime}` : time;
+
+        const colors = ["bg-green-500", "bg-[#BF76FF]", "bg-orange-500", "bg-pink-500", "bg-blue-500"];
+        const colorClass = colors[index % colors.length];
+
+        return (
+          <div key={event.id} className="flex items-center gap-4 md:gap-8 group">
+            {/* Date Section */}
+            <div className="flex flex-col items-center shrink-0 w-12 md:w-20">
+              <span className={cn("text-[9px] md:text-[10px] font-black uppercase tracking-widest mb-1", isDark ? "text-gray-500" : "text-gray-400")}>
+                {weekDay}
+              </span>
+              <span className={cn("text-2xl md:text-5xl font-black tracking-tighter leading-none transition-colors", isDark ? "text-white" : "text-black")}>
+                {day}
+              </span>
+              <span className={cn("text-[9px] md:text-[10px] font-black uppercase tracking-widest mt-1", isDark ? "text-[#BF76FF]" : "text-[#BF76FF]")}>
+                {monthShort}
+              </span>
+            </div>
+
+            {/* Content Section */}
+            <div
+              onClick={() => onView?.(event)}
+              className={cn(
+                "flex-1 p-4 md:p-6 rounded-[24px] md:rounded-[32px] border transition-all relative overflow-hidden group-hover:-translate-y-1 group-hover:shadow-2xl cursor-pointer",
+                isDark ? "bg-white/[0.03] border-white/5 hover:bg-white/5" : "bg-white border-black/5 shadow-sm hover:shadow-lg"
+              )}
+            >
+              <div className={cn("absolute top-0 left-0 bottom-0 w-1.5 md:w-2", colorClass)} />
+
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h5 className={cn("text-sm md:text-xl font-bold transition-colors line-clamp-1", isDark ? "text-white/90" : "text-black")}>
+                    {event.title}
+                  </h5>
+                  <p className={cn("text-[10px] md:text-sm flex items-center gap-2", isDark ? "text-white/40" : "text-gray-500")}>
+                    <MapPin className="w-3 h-3 md:w-4 h-4" />
+                    <span className="truncate">{event.location || "Local em breve"}</span>
+                  </p>
+                  {(event.authorName || (event.phone && isAdmin)) && (
+                    <p className={cn("text-[9px] md:text-[10px] flex items-center gap-1 font-medium mt-1 truncate", isDark ? "text-[#BF76FF]/70" : "text-[#BF76FF]/80")}>
+                      {event.authorName && <span className="uppercase tracking-widest font-black">Org: <span className="text-gray-500 font-bold normal-case">{event.authorName}</span></span>}
+                      {event.authorName && (event.phone && isAdmin) && <span className="opacity-50">|</span>}
+                      {(event.phone && isAdmin) && (
+                        <span className="flex items-center gap-1">
+                          <span className="uppercase tracking-widest font-black">Tel:</span> <span className="text-gray-500 font-bold normal-case">{event.phone}</span>
+                          <span className="text-[8px] bg-amber-500/10 text-amber-500 px-1.5 py-0.5 rounded-sm normal-case whitespace-nowrap ml-1 font-bold">Só admins</span>
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  {event.inviteChurch && event.invitedMembers && event.invitedMembers.length > 0 && (
+                    <div className="flex items-center gap-2 mt-2">
+                      <div className="flex -space-x-2">
+                        {event.invitedMembers.slice(0, 3).map((mId: string, i: number) => (
+                          <div key={i} className="w-5 h-5 rounded-full bg-[#BF76FF]/20 border-2 border-[#1A1A1A] flex items-center justify-center text-[6px] font-bold text-[#BF76FF]">
+                            {i + 1}
+                          </div>
+                        ))}
+                      </div>
+                      <span className="text-[8px] md:text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+                        {event.invitedMembers.length} Membros presentes
+                      </span>
+                    </div>
+                  )}
+                  {(event.observations || event.additionalInfo) && (
+                    <div className={cn("mt-3 p-3 rounded-2xl border text-[9px] md:text-[11px] leading-relaxed", isDark ? "bg-black/20 border-white/5 text-gray-400" : "bg-gray-50 border-black/5 text-gray-600")}>
+                      {event.observations && <p className="line-clamp-2"><span className="font-black uppercase tracking-tighter text-[#BF76FF] mr-1">Obs:</span> {event.observations}</p>}
+                      {event.additionalInfo && <p className={cn("line-clamp-2", event.observations && "mt-1 pt-1 border-t border-white/5")}><span className="font-black uppercase tracking-tighter text-[#BF76FF] mr-1">Info:</span> {event.additionalInfo}</p>}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 md:gap-4">
+                  <div className={cn("flex items-center gap-1.5 px-2.5 py-1 md:px-4 md:py-2 rounded-full text-[10px] md:text-xs font-bold", isDark ? "bg-white/5 text-gray-400" : "bg-gray-100 text-gray-600")}>
+                    <Clock className="w-3 h-3 md:w-4 h-4 text-[#BF76FF]" />
+                    {formattedTime}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+function ActivityItem({ user, action, time, isDark }: { user: string, action: string, time: string, isDark?: boolean }) {
+  return (
+    <div className={cn("flex items-center justify-between py-2 border-b last:border-0", isDark ? "border-white/5" : "border-black/5")}>
+      <div className="flex items-center gap-3">
+        <div className="w-8 h-8 rounded-full bg-[#BF76FF]/20 flex items-center justify-center text-[#BF76FF] text-[10px] font-bold">
+          {user ? user[0] : "A"}
+        </div>
+        <p className={cn("text-sm transition-colors", isDark ? "text-white/90" : "text-black")}>
+          <span className="font-bold">{user || "Sistema"}</span> <span className={isDark ? "text-white/40" : "text-gray-500"}>{action}</span>
+        </p>
+      </div>
+      <span className={cn("text-[10px] font-medium", isDark ? "text-white/30" : "text-gray-600")}>{time}</span>
+    </div>
+  );
+}
+
+interface TeamMemberProps {
+  key?: any;
+  member: any;
+  active?: boolean;
+  onWhatsApp: () => void;
+  onNoWhatsApp?: (member: any) => void;
+  onViewProfile?: () => void;
+  onEditProfile?: () => void;
+  onDelete?: () => void;
+  onUpdateRole?: (member: any) => void;
+  onReject?: (member: any) => void;
+  onApprove?: (memberId: string) => void;
+  isDark?: boolean;
+  isAdmin?: boolean;
+  logAction?: (action: string, target: string, details: string, oldData?: any, newData?: any) => void;
+}
+
+function TeamMember({ member, active, onWhatsApp, onNoWhatsApp, onViewProfile, onEditProfile, onDelete, onUpdateRole, onReject, onApprove, isDark, isAdmin, logAction }: TeamMemberProps) {
+  const [showTooltip, setShowTooltip] = useState(false);
+  const name = member.name || "Membro";
+  const status = member.status_online || "offline";
+  const isPending = member.status === "pending" || member.status === "pending_approval";
+
+  const isBirthdayToday = (() => {
+    if (!member.birthDate) return false;
+    try {
+      const birth = parseISO(member.birthDate + "T12:00:00");
+      const now = new Date();
+      return birth.getDate() === now.getDate() && birth.getMonth() === now.getMonth();
+    } catch (e) { return false; }
+  })();
+
+  const getStatusColor = (s: string) => {
+    switch (s) {
+      case "online": return "bg-green-500";
+      case "busy": return "bg-red-500";
+      case "away": return "bg-amber-500";
+      default: return "bg-gray-500";
+    }
+  };
+
+  const isGlobalAdmin = member.role === "Administradores" || member.role === "Desenvolvedor";
+  const isLeader = isGlobalAdmin || (member.ministries || []).some((min: any) => typeof min === 'object' && min.isLeader);
+
+  return (
+    <div className={cn("flex flex-col", isPending ? "gap-4" : "gap-0")}>
+      <div className="flex items-center justify-between w-full">
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            {isBirthdayToday && (
+              <div className="absolute -top-3 -right-2 z-20 drop-shadow-md transform rotate-[15deg]">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className="mr-[15px] mt-1 ml-0 pl-0">
+                  <path d="M12 2L4 18H20L12 2Z" fill="#FFC107" />
+                  <path d="M12 2L4 18H20L12 2Z" stroke="#FF9800" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <circle cx="12" cy="2" r="2" fill="#F44336" />
+                  <circle cx="6" cy="18" r="1.5" fill="#2196F3" />
+                  <circle cx="10" cy="18" r="1.5" fill="#4CAF50" />
+                  <circle cx="14" cy="18" r="1.5" fill="#E91E63" />
+                  <circle cx="18" cy="18" r="1.5" fill="#9C27B0" />
+                </svg>
+              </div>
+            )}
+            <div className={cn("w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold transition-colors overflow-hidden", isDark ? "bg-gradient-to-tr from-gray-700 to-gray-800 text-white" : "bg-gray-200 text-black")}>
+              {member.photoURL ? (
+                <img src={getImageUrl(member.photoURL)} alt="" className="w-full h-full object-cover" />
+              ) : (
+                name?.[0]
+              )}
+            </div>
+            <div className={cn("absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 animate-pulse", isDark ? "border-[#0a0a0a]" : "border-white", getStatusColor(status))} />
+          </div>
+          <div className="flex flex-col">
+            <div className="cursor-pointer group flex items-center gap-2" onClick={onViewProfile}>
+              <p className={cn("text-sm font-bold transition-colors group-hover:text-[#BF76FF]", isDark ? "text-white" : "text-black")}>{name}</p>
+              {isLeader && (
+                <span className="text-[8px] font-black uppercase tracking-widest text-white bg-gradient-to-r from-[#BF76FF] to-[#7300FF] px-1.5 py-0.5 rounded-sm">Líder</span>
+              )}
+            </div>
+            {isPending && isAdmin ? (
+              <button
+                onClick={() => onUpdateRole?.(member)}
+                className="text-[10px] text-[#BF76FF] font-bold hover:underline flex items-center gap-1 mt-0.5 uppercase tracking-widest text-left"
+              >
+                {formatRoles(member)}
+                <Edit className="w-2.5 h-2.5" />
+              </button>
+            ) : (
+              <p className="text-[10px] text-gray-500">{formatRoles(member)}</p>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 md:gap-2 mr-1">
+          <button
+            onClick={onWhatsApp}
+            title="Chat"
+            className="p-2 rounded-lg bg-[#BF76FF]/10 text-[#BF76FF] hover:bg-[#BF76FF] hover:text-white transition-all cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4" />
+          </button>
+          {isAdmin && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                const firstname = (member.name || "Membro").split(" ")[0];
+                const msg = `Paz do Senhor Jesus ${firstname}, esse telefone é o novo contato da secretaria, adicione aos seus contatos para não perder!\nQue Deus abençoe seu dia!`;
+                const phone = member.phone || "";
+                const cleanPhone = phone.replace(/\D/g, "");
+                const finalPhone = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
+                if (cleanPhone) {
+                  window.open(`https://wa.me/${finalPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+                } else {
+                  if (onNoWhatsApp) {
+                    onNoWhatsApp(member);
+                  }
+                }
+              }}
+              title="WhatsApp Secretaria"
+              className="p-2 rounded-lg bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366] hover:text-white transition-all cursor-pointer"
+            >
+              <Phone className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isAdmin && isPending && (
+        <div className="flex items-center gap-2 pt-4 border-t border-white/5 w-full">
+          <button
+            onClick={async (e) => {
+              e.stopPropagation();
+              try {
+                const updateData: any = {
+                  status: "active",
+                  updatedAt: serverTimestamp()
+                };
+                if (member.signupPassword) {
+                  updateData.signupPassword = deleteField();
+                  try {
+                    await addDoc(collection(db, "saved-logins"), {
+                      title: `Cadastro - ${member.name}`,
+                      username: member.email,
+                      password: member.signupPassword,
+                      createdAt: serverTimestamp(),
+                      updatedAt: serverTimestamp()
+                    });
+                  } catch (e) {
+                    console.error("Failed to save login password", e);
+                  }
+                }
+                await updateDoc(doc(db, "members", member.id), updateData);
+                firestoreService.clearCache("members");
+
+                // Atualiza state local imediatamente (remove do pending)
+                if (onApprove) onApprove(member.id);
+
+                // WhatsApp Logic
+                const roleName = formatRoles(member);
+                const msg = `Paz do Senhor *${member.name}*, Seu cadastro no site foi APROVADO ✅\nJá pode fazer login com seu email e senha.\nSeu cargo atualmente é *${roleName}*.\nFicou algum dúvida? Só responder aqui...`;
+                const phone = member.phone?.replace(/\D/g, "");
+                window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(msg)}`, "_blank");
+
+                confetti({
+                  particleCount: 150,
+                  spread: 70,
+                  origin: { y: 0.6 },
+                  colors: ['#BF76FF', '#7300FF', '#CC7EFF', '#ffffff']
+                });
+                if (logAction) {
+                  logAction("member_approval", "members", `Aprovado cadastro de ${member.name}`, member, { ...member, status: "active" });
+                }
+              } catch (err) {
+                console.error(err);
+              }
+            }}
+            title="Aprovar Cadastro"
+            className="flex-1 px-4 py-2.5 rounded-xl bg-green-500 text-white hover:bg-green-600 transition-all cursor-pointer flex items-center justify-center gap-2 shadow-sm font-bold text-xs uppercase tracking-tight"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Aprovar Cadastro</span>
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onReject) onReject(member);
+            }}
+            title="Recusar Cadastro"
+            className="px-4 py-2.5 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all cursor-pointer flex items-center justify-center gap-2 font-bold text-xs uppercase tracking-tight"
+          >
+            <XCircle className="w-4 h-4" />
+            <span>Recusar</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FileCategory({ icon: Icon, label, count, active, isDark }: { icon: any, label: string, count: number, active?: boolean, isDark?: boolean }) {
+  return (
+    <div className={cn(
+      "p-3 rounded-2xl flex items-center justify-between cursor-pointer transition-all",
+      active
+        ? isDark ? "bg-[#1a1a1a] border border-white/5" : "bg-gray-100 border border-black/5"
+        : isDark ? "hover:bg-white/5" : "hover:bg-black/5"
+    )}>
+      <div className="flex items-center gap-3">
+        <div className={cn("w-8 h-8 rounded-xl flex items-center justify-center", active ? "bg-[#BF76FF]/20 text-[#BF76FF]" : isDark ? "bg-white/5 text-gray-500" : "bg-black/5 text-gray-400")}>
+          <Icon className="w-4 h-4" />
+        </div>
+        <span className={cn("text-xs font-medium transition-colors", isDark ? "text-white" : "text-black")}>{label}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-[10px] text-gray-500 font-bold">{count}</span>
+        <ChevronRight className="w-3 h-3 text-gray-700" />
+      </div>
+    </div>
+  );
+}
+
+function ActionIcon({ icon: Icon, onClick, active, isDark, hasNotification, notificationCount }: { icon: any, onClick?: () => void, active?: boolean, isDark?: boolean, hasNotification?: boolean, notificationCount?: number }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer",
+        active
+          ? "bg-[#BF76FF] text-white shadow-lg shadow-[#BF76FF]/20"
+          : isDark ? "bg-transparent text-[#BF76FF] hover:bg-[#BF76FF]/10" : "bg-transparent text-[#BF76FF] hover:bg-[#BF76FF]/5"
+      )}
+    >
+      <Icon className="w-5 h-5" />
+      {hasNotification && !notificationCount && (
+        <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-white dark:border-[#0a0a0a]" />
+      )}
+      {notificationCount !== undefined && notificationCount > 0 && (
+        <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 bg-red-500 rounded-full border-[2px] border-white dark:border-[#0f0f0f] text-[9px] font-bold text-white flex items-center justify-center shadow-sm">
+          {notificationCount > 99 ? '99+' : notificationCount}
+        </span>
+      )}
+    </button>
+  );
+}
+
+export default Admin;
