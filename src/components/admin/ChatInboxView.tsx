@@ -23,7 +23,8 @@ import {
   Lock,
   Link as LinkIcon
 } from 'lucide-react';
-import { db } from '@/lib/firebase';
+import { db, storage } from '@/lib/firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { 
   collection, 
   addDoc, 
@@ -43,10 +44,6 @@ import { cn, getImageUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
-
-// Cloudinary connection keys as configured in UploadImages.tsx
-const CLOUD_NAME = 'dvkgodvhm';
-const UPLOAD_PRESET = 'site_uploads';
 
 interface Message {
   id: string;
@@ -215,18 +212,17 @@ export function ChatInboxView({
     const chatId = activeChatId || [profile.id, activeChatUser.id].sort().join('_');
 
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('upload_preset', UPLOAD_PRESET);
-
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
-        method: 'POST',
-        body: formData
+      const safeName = file.name
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .toLowerCase();
+      const storageRef = ref(storage, `chats/${chatId}/${Date.now()}-${safeName}`);
+      await uploadBytes(storageRef, file, {
+        contentType: file.type,
+        cacheControl: 'public,max-age=31536000,immutable'
       });
-
-      if (!res.ok) throw new Error("Cloudinary upload failed");
-      const data = await res.json();
-      const imageUrl = data.secure_url;
+      const imageUrl = await getDownloadURL(storageRef);
 
       // Update Chat Index
       await setDoc(doc(db, "chats", chatId), {

@@ -6379,6 +6379,7 @@ const Admin = () => {
                                           <UploadImages
                                             maxFiles={1}
                                             multiple={false}
+                                            folder="cultos/capas"
                                             value={formData.image}
                                             onUploadComplete={(images) => setFormData({ ...formData, image: images[0]?.secure_url || "" })}
                                           />
@@ -6465,6 +6466,7 @@ const Admin = () => {
                                           <UploadImages
                                             maxFiles={1}
                                             multiple={false}
+                                            folder="visitas/capas"
                                             value={formData.image}
                                             onUploadComplete={(images) => setFormData({ ...formData, image: images[0]?.secure_url || "" })}
                                           />
@@ -6741,6 +6743,7 @@ const Admin = () => {
                                           <UploadImages
                                             maxFiles={1}
                                             multiple={false}
+                                            folder="eventos/capas"
                                             value={formData.image}
                                             onUploadComplete={(images) => setFormData({ ...formData, image: images[0]?.secure_url || "" })}
                                           />
@@ -6884,6 +6887,7 @@ const Admin = () => {
                                             <UploadImages
                                               maxFiles={1}
                                               multiple={false}
+                                              folder="eventos/organizadores"
                                               value={formData.organizerImage}
                                               onUploadComplete={(images) => setFormData({ ...formData, organizerImage: images[0]?.secure_url || "" })}
                                             />
@@ -7161,6 +7165,7 @@ const Admin = () => {
                                                       <UploadImages
                                                         maxFiles={1}
                                                         multiple={false}
+                                                        folder="eventos/convidados"
                                                         value={guest.image || ""}
                                                         onUploadComplete={(images) => setFormData({ ...formData, guests: (formData.guests || []).map((g: any, idx: number) => idx === i ? { ...g, image: images[0]?.secure_url || "" } : g) })}
                                                       />
@@ -7225,6 +7230,7 @@ const Admin = () => {
                                           <UploadImages
                                             maxFiles={1}
                                             multiple={false}
+                                            folder="eventos/molduras"
                                             value={formData.frameUrl}
                                             onUploadComplete={(images) => setFormData({ ...formData, frameUrl: images[0]?.secure_url || "" })}
                                           />
@@ -7667,6 +7673,7 @@ const Admin = () => {
                                               <UploadImages
                                                 maxFiles={1}
                                                 multiple={false}
+                                                folder="galeria/capas"
                                                 value={formData.image}
                                                 onUploadComplete={(images) => setFormData({ ...formData, image: images[0]?.secure_url || "" })}
                                               />
@@ -7713,6 +7720,7 @@ const Admin = () => {
                                           {!isReadOnly && (
                                             <UploadImages
                                               maxFiles={10}
+                                              folder="galeria/fotos"
                                               value={typeof formData.gallery === 'string'
                                                 ? formData.gallery.split('\n').filter((l: string) => l.trim())
                                                 : (Array.isArray(formData.gallery) ? formData.gallery : [])}
@@ -8093,6 +8101,7 @@ const Admin = () => {
                                 <UploadImages
                                   maxFiles={1}
                                   multiple={false}
+                                  folder="membros/perfis"
                                   value={formData.photoURL}
                                   onUploadComplete={(images) => {
                                     setFormData({ ...formData, photoURL: images[0]?.secure_url || "" });
@@ -8113,6 +8122,7 @@ const Admin = () => {
                                 <UploadImages
                                   maxFiles={1}
                                   multiple={false}
+                                  folder="membros/capas"
                                   value={formData.coverImage}
                                   onUploadComplete={(images) => setFormData({ ...formData, coverImage: images[0]?.secure_url || "" })}
                                 />
@@ -8909,16 +8919,6 @@ const Admin = () => {
                                       type="checkbox"
                                       id="hidden"
                                       className="w-5 h-5 accent-amber-600 rounded-lg cursor-pointer"
-                                      checked={formData.hidden || false}
-                                      onChange={(e) => setFormData({ ...formData, hidden: e.target.checked })}
-                                    />
-                                    <label htmlFor="hidden" className="text-[10px] font-black text-amber-600 uppercase tracking-[0.2em] cursor-pointer select-none">
-                                      Ocultar Registro (Link Direto)
-                                    </label>
-                                  </div>
-                                </>
-                              )}
-                              {(activeTab !== 'membros' && activeTab !== 'visitantes') && (
                                 <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full sm:w-auto">
                                   <Button
                                     variant="ghost"
@@ -10459,6 +10459,7 @@ const Admin = () => {
                                   <UploadImages
                                     maxFiles={1}
                                     multiple={false}
+                                    folder="site/banners"
                                     value={localSettings[`homeBannerImage${i === 1 ? '' : i}`] ?? settings[`homeBannerImage${i === 1 ? '' : i}`] ?? ""}
                                     onUploadComplete={(images) => setLocalSettings((prev: any) => ({ ...prev, [`homeBannerImage${i === 1 ? '' : i}`]: images[0]?.secure_url || "" }))}
                                   />
@@ -10551,6 +10552,7 @@ const Admin = () => {
                                   <UploadImages
                                     maxFiles={1}
                                     multiple={false}
+                                    folder="site/bot"
                                     value={localSettings.botImage ?? settings.botImage ?? ""}
                                     onUploadComplete={(images) => setLocalSettings((prev: any) => ({ ...prev, botImage: images[0]?.secure_url || "" }))}
                                   />
@@ -10576,6 +10578,7 @@ const Admin = () => {
                                   <UploadImages
                                     maxFiles={1}
                                     multiple={false}
+                                    folder="site/bot"
                                     value={localSettings.botGif ?? settings.botGif ?? ""}
                                     onUploadComplete={(images) => setLocalSettings((prev: any) => ({ ...prev, botGif: images[0]?.secure_url || "" }))}
                                   />

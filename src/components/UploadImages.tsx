@@ -14,11 +14,13 @@ import {
   Link as LinkIcon
 } from 'lucide-react';
 import { Progress } from './ui/progress';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { storage } from '../lib/firebase';
 import { cn, getImageUrl } from '../lib/utils';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
-interface CloudinaryResponse {
+interface UploadResult {
   secure_url: string;
   public_id: string;
   width: number;
@@ -26,17 +28,15 @@ interface CloudinaryResponse {
 }
 
 interface UploadImagesProps {
-  onUploadComplete: (results: CloudinaryResponse[]) => void;
+  onUploadComplete: (results: UploadResult[]) => void;
   onRemove?: (url: string) => void;
   maxFiles?: number;
   label?: string;
   className?: string;
   multiple?: boolean;
   value?: string | string[];
+  folder?: string;
 }
-
-const CLOUD_NAME = 'dvkgodvhm';
-const UPLOAD_PRESET = 'site_uploads';
 
 export const UploadImages: React.FC<UploadImagesProps> = ({
   onUploadComplete,
@@ -45,7 +45,8 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
   label = 'Upload de Imagens',
   className,
   multiple = true,
-  value
+  value,
+  folder = 'uploads'
 }) => {
   const [uploading, setUploading] = useState(false);
   const [previews, setPreviews] = useState<{ file?: File; compressedSize?: number; url: string; progress: number; status: 'idle' | 'compressing' | 'uploading' | 'done' | 'error' | 'existing' }[]>([]);
@@ -92,44 +93,68 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
     }
   };
 
-  const uploadToCloudinary = async (file: File, onProgress: (p: number) => void): Promise<CloudinaryResponse> => {
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('upload_preset', UPLOAD_PRESET);
+  const getImageDimensions = (file: File): Promise<{ width: number; height: number }> => {
+    return new Promise((resolve) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve({ width: 0, height: 0 });
+      };
+      img.src = objectUrl;
+    });
+  };
+
+  const uploadToFirebase = async (file: File, onProgress: (p: number) => void): Promise<UploadResult> => {
+    const safeName = file.name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .toLowerCase();
+    const storagePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;
+    const storageRef = ref(storage, storagePath);
+
+    const dimensionsPromise = getImageDimensions(file);
 
     return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, true);
+      const uploadTask = uploadBytesResumable(storageRef, file, {
+        contentType: file.type || 'image/webp',
+        cacheControl: 'public,max-age=31536000,immutable'
+      });
 
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) {
-          const percentComplete = (e.loaded / e.total) * 100;
-          onProgress(percentComplete);
+      uploadTask.on(
+        'state_changed',
+        (snapshot) => {
+          if (snapshot.totalBytes > 0) {
+            const percentComplete = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+            onProgress(percentComplete);
+          }
+        },
+        (uploadError) => {
+          console.error('Erro no upload para o Firebase Storage:', uploadError);
+          reject(uploadError);
+        },
+        async () => {
+          try {
+            const [downloadUrl, dimensions] = await Promise.all([
+              getDownloadURL(uploadTask.snapshot.ref),
+              dimensionsPromise
+            ]);
+            resolve({
+              secure_url: downloadUrl,
+              public_id: uploadTask.snapshot.ref.fullPath,
+              width: dimensions.width,
+              height: dimensions.height
+            });
+          } catch (err) {
+            reject(err);
+          }
         }
-      };
-
-      xhr.onload = () => {
-        if (xhr.status === 200) {
-          const response = JSON.parse(xhr.responseText);
-          // ✨ Ensure Cloudinary delivers lightweight WebP
-          const rawUrl: string = response.secure_url;
-          const isGif = file.type === 'image/gif';
-          const optimizedUrl = !isGif && rawUrl.includes('/upload/') && !rawUrl.includes('q_auto') && !rawUrl.includes('f_webp')
-            ? rawUrl.replace('/upload/', '/upload/f_webp,q_auto:good/')
-            : rawUrl;
-          resolve({
-            secure_url: optimizedUrl,
-            public_id: response.public_id,
-            width: response.width,
-            height: response.height
-          });
-        } else {
-          reject(new Error('Falha no upload'));
-        }
-      };
-
-      xhr.onerror = () => reject(new Error('Erro de conexão'));
-      xhr.send(formData);
+      );
     });
   };
 
@@ -162,7 +187,7 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
     setPreviews(prev => multiple ? [...prev, ...newPreviews] : newPreviews);
     
     setUploading(true);
-    const results: CloudinaryResponse[] = [];
+    const results: UploadResult[] = [];
 
     for (let i = 0; i < newPreviews.length; i++) {
       const item = newPreviews[i];
@@ -173,14 +198,17 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
         
         setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'uploading', compressedSize: compressedFile.size } : p));
         
-        const result = await uploadToCloudinary(compressedFile, (progress) => {
+        const result = await uploadToFirebase(compressedFile, (progress) => {
           setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, progress } : p));
         });
 
         results.push(result);
         setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'done', progress: 100, url: result.secure_url, compressedSize: compressedFile.size } : p));
-      } catch (err) {
+      } catch (err: any) {
         console.error(err);
+        setError(err?.code === 'storage/unauthorized'
+          ? 'Sem permissão para enviar imagens ao Firebase Storage. Verifique as regras do Storage.'
+          : 'Erro ao enviar imagem para o Firebase Storage.');
         setPreviews(prev => prev.map(p => p.file === item.file ? { ...p, status: 'error' } : p));
       }
     }
@@ -189,7 +217,7 @@ export const UploadImages: React.FC<UploadImagesProps> = ({
     if (results.length > 0) {
       onUploadComplete(results);
     }
-  }, [multiple, onUploadComplete]);
+  }, [multiple, onUploadComplete, folder]);
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();

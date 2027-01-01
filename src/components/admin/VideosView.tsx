@@ -263,6 +263,7 @@ export function VideosView({ isDark }: { isDark: boolean }) {
                 <UploadImages
                   maxFiles={1}
                   multiple={false}
+                  folder="videos/thumbnails"
                   value={formData.thumbnail}
                   onUploadComplete={(images) => setFormData({...formData, thumbnail: images[0]?.secure_url || ""})}
                 />
