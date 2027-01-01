@@ -5940,7 +5940,7 @@ const Admin = () => {
                     <p className="text-[11px] text-amber-200/80">O limite gratuito de consultas diárias do Firebase Spark foi atingido. O painel continua funcionando com dados locais salvos em cache.</p>
                   </div>
                 </div>
-                <button
+                <button 
                   onClick={() => setIsQuotaExceeded(false)}
                   className="text-xs text-amber-400 hover:text-amber-200 px-3 py-1 bg-amber-500/20 rounded-lg transition-all cursor-pointer shrink-0 ml-4"
                 >
@@ -7093,7 +7093,7 @@ const Admin = () => {
 
                                             return (
                                               <div key={`guest-${i}`} className={cn("p-5 rounded-[24px] border relative group grid grid-cols-1 md:grid-cols-3 gap-4", isDarkMode ? "border-white/5 bg-white/[0.01]" : "border-black/5 bg-black/[0.01]")}>
-
+                                                
                                                 {/* Status Indicator & Action Bar */}
                                                 <div className="col-span-1 md:col-span-3 flex items-center justify-between border-b border-white/5 pb-3">
                                                   <div className="flex items-center gap-2">
@@ -7132,7 +7132,7 @@ const Admin = () => {
                                                       <button
                                                         type="button"
                                                         onClick={() => {
-                                                          const updated = (formData.guests || []).map((g: any, idx: number) =>
+                                                          const updated = (formData.guests || []).map((g: any, idx: number) => 
                                                             idx === i ? { ...g, id: gId, confirmed: !isGuestConfirmed, status: !isGuestConfirmed ? 'confirmed' : 'pending' } : g
                                                           );
                                                           setFormData({ ...formData, guests: updated });
